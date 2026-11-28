@@ -1,3 +1,35 @@
+# Challenge material (RODI, not public)
 HackEPS 2026 - Repte RODI - Presentació v2.pdf
 *.pdf
+!assets/aruco_card/*.pdf
+
+# Secrets
 .env
+.env.*
+!.env.example
+
+# RODI data, uploads, local DBs, calibrations fitted on RODI data
+data/
+media/
+*.db
+*.sqlite
+calibration*.json
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+*.egg-info/
+
+# Node
+node_modules/
+dist/
+
+# OS
+.DS_Store
+docs/superpowers
+# Local tooling
+.uv-cache/
+.uv-python/
+.superpowers/

@@ -1,0 +1,31 @@
+[project]
+name = "rodi-vision"
+version = "0.1.0"
+description = "Rodi Vision workspace root"
+requires-python = ">=3.11,<3.12"
+dependencies = ["rodi-core", "rodi-score"]
+
+[tool.uv.sources]
+rodi-core = { workspace = true }
+rodi-score = { workspace = true }
+
+[tool.uv.workspace]
+members = ["core", "scoring"]
+
+[tool.uv]
+# Keep uv's cache inside the repo (sandbox-friendly).
+cache-dir = ".uv-cache"
+# Only opencv-contrib-python-headless may provide cv2 (aruco, no libGL needed).
+override-dependencies = [
+    "opencv-python; sys_platform == 'never'",
+    "opencv-python-headless; sys_platform == 'never'",
+    "opencv-contrib-python; sys_platform == 'never'",
+]
+
+[dependency-groups]
+dev = ["pytest"]
+
+[tool.pytest.ini_options]
+testpaths = ["core/tests", "scoring/tests"]
+markers = ["slow: slow tests (model/video processing)"]
+filterwarnings = ["ignore:No ccache found:UserWarning"]

@@ -4,7 +4,29 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project status
 
-HackEPS 2026 (Universitat de Lleida) entry for the **Rodi Motor Services "Rodi Vision"** challenge. There is no code yet. The only source of truth is `HackEPS 2026 - Repte RODI - Presentació v2.pdf` (in Catalan). No stack has been chosen and there are no build, lint or test commands. Add them here once they exist.
+HackEPS 2026 (Universitat de Lleida) entry for the **Rodi Motor Services "Rodi Vision"** challenge. The challenge source of truth is `HackEPS 2026 - Repte RODI - Presentació v2.pdf` (in Catalan, gitignored). The design lives in `docs/superpowers/specs/2026-11-28-rodi-vision-design.md`. `propuesta_stack_tecnico.md` and `rodi_vision_gemini_agent_instructions.md` (Spanish) hold the team's original stack and Gemini notes. There are no build, lint or test commands yet. Add them here once they exist.
+
+## Product decisions
+
+- **Mobile first.** The receptionist flow is built for a phone. On a PC the same app shows a **dashboard for the workshop manager**: KPIs for today, tyres to replace or plan, damage heat-map, report links. Routing is `/m/*` for mobile and `/d/*` for the dashboard, picked by `?view=`, then `localStorage`, then auto-detection, with a manual toggle in the header.
+- **Stack.** React + Vite + TypeScript, FastAPI, PaddleOCR (RapidOCR as a drop-in), regex parsing, OpenCV + ArUco, Gemini via `google-genai`, SQLite (SQLModel), Jinja HTML reports, Docker Compose, Nginx and Let's Encrypt on a VPS.
+- **Gemini is local-first.** It runs on the free tier, which may let Google reuse data, so RODI data goes through PaddleOCR and OpenCV. Gemini sits behind `ALLOW_EXTERNAL_AI=false` (off by default), is called only from the backend, has a `mock` provider, and is disclosed in the README. The model name comes from `GEMINI_MODEL`.
+- **Deterministic rules decide.** Traffic light, recommendations, measurements and DOT come from code. AI output is always validated by the same parser, and AI may only rewrite friendly report prose.
+- **L3 protocol: side profile + ArUco card.** A printed card is held in the tyre's cross-section plane and the photo is taken along the tread from about 35–40 cm on 2× zoom. Grooves appear as notches against the white card. Depth is measured in the straightened (metric) card plane, then a linear calibration fitted against gauge readings is applied. Low-quality shots return `retake` with a reason.
+- **Camera capture** uses `<input type="file" accept="image/*" capture="environment">` for full-resolution photos. HTTPS (VPS or a cloudflared tunnel) is needed from day one.
+
+## Repo layout (planned)
+
+```
+core/rodi_core/     shared Python package: contract/, tyre/ (L1), ocr/ (L2), tread/ (L3), rules/ (L4), damage/ (L5), ai/, report/
+api/app/            FastAPI app using rodi_core
+scoring/rodi_score/ graded CLI `rodi-score l1|l2|l3 --in DIR --out DIR` + eval_l3.py
+frontend/           React app (DeviceRouter, mobile routes, dashboard routes)
+infra/              docker-compose, nginx, tunnel
+assets/aruco_card/  printable card
+```
+
+The API and the scoring CLI must both go through `rodi_core` so their outputs never drift apart. The scoring JSON contract (`core/rodi_core/contract/v1.py`) is frozen. A format RODI imposes goes only through `contract/adapters.py`. The CLI writes `status: failed` for a bad input and still exits 0.
 
 ## The challenge
 
