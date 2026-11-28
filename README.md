@@ -4,6 +4,19 @@ HackEPS 2026, Rodi Motor Services challenge.
 
 A phone web app for the receptionist (4 sidewalls, 4 treads with the RODI card, damages on a car diagram, customer report) and a dashboard for the workshop manager on a PC. The same URL picks the view: phones get `/m`, PCs get `/d` (`?view=mobile|dashboard` or the header button to switch).
 
+## How to use it
+
+Open the app on a phone (same Wi-Fi as the laptop running it, or the `infra/tunnel.sh` HTTPS link) and on a PC. The phone opens the **receptionist flow**, the PC opens the **manager dashboard**; the header button switches, and `?view=mobile|dashboard` forces one. The full receptionist guide, in Spanish, is inside the app (the **?** button, `/m/guia`).
+
+1. **Start**: type the plate, tap *Empezar recepción*. Everything is saved on the server, so a closed page resumes from *Seguir con una recepción abierta*.
+2. **Tyres** (tap each of the 4 tyres on the car):
+   - *Flanco*: photo of the size and DOT. If it can't be read, type them in the form.
+   - *Dibujo*: 1–3 photos of the RODI card held edge-on against the tread (≈40 cm, 2× zoom, the 4 black squares visible). A bad photo shows the reason and *Repetir foto*; *Introducir a mano* takes gauge readings.
+   - Result: depth in 3 zones and the traffic light (Ilegal < 1.6 mm, Sustituir < 3, Planificar < 4 or a zone not measured, Correcto ≥ 4).
+3. **Damages**: tap the zone on the car diagram (front at the top) or pick it from the list; choose type and severity; optional note and photo.
+4. **Report**: preview, *Compartir* (the customer opens the link without a password), *Hoja de taller* for the mechanic, then *Terminar recepción*.
+5. **Dashboard** (PC): today's intakes, tyres to replace or plan, where damages appear on the car, links to every report. Refreshes every 10 s.
+
 ## Setup
 
 ```sh

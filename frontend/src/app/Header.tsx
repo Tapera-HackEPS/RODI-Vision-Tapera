@@ -13,6 +13,7 @@ export function Header({ view, children }: { view: View; children?: ReactNode })
         <span>Vision</span>
       </Link>
       <div className="appbar-slot">{children}</div>
+      {view === "mobile" && <Link to="/m/guia" className="help-btn" aria-label="Ayuda">?</Link>}
       <button type="button" className="ghost" onClick={go}>{view === "mobile" ? "Ver panel" : "Modo recepción"}</button>
     </header>
   );

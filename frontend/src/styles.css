@@ -107,3 +107,10 @@ label { display: block; font-weight: 600; font-size: .9rem; margin: 12px 0 4px; 
 .heat-legend i { width: 120px; height: 8px; border-radius: 4px; background: linear-gradient(90deg, rgba(200, 16, 46, .18), rgba(200, 16, 46, 1)); }
 .empty { text-align: center; padding: 40px; color: var(--steel); }
 @media (max-width: 900px) { .kpis { grid-template-columns: repeat(2, 1fr); } .dash-grid { grid-template-columns: 1fr; grid-template-areas: "leads" "heat" "insp"; } }
+.howto ol { margin: 8px 0; padding-left: 22px; } .howto li + li { margin-top: 4px; } .howto a { font-weight: 600; }
+.link-btn { min-height: 44px; border: 0; background: none; color: var(--steel); text-decoration: underline; padding: 0 4px; }
+.help-link { display: inline-block; font-weight: 600; min-height: 44px; line-height: 44px; }
+.help-btn { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 50%;
+  border: 1px solid #4b535d; color: #fff; text-decoration: none; font-weight: 700; font-size: 1.1rem; flex: none; }
+.guide-page section { margin-top: 22px; } .guide-page ol, .guide-page ul { padding-left: 22px; } .guide-page li + li { margin-top: 6px; }
+.legend td { padding: 4px 8px 4px 0; }

@@ -2,6 +2,7 @@ import { Route, Routes, useParams } from "react-router-dom";
 import type { Position } from "../../api/types";
 import { Header } from "../../app/Header";
 import { DamageStep } from "./DamageStep";
+import { Guide } from "./Guide";
 import { InspectionHub } from "./InspectionHub";
 import { ReportStep } from "./ReportStep";
 import { Start } from "./Start";
@@ -33,6 +34,7 @@ export default function MobileApp() {
       <Header view="mobile" />
       <Routes>
         <Route index element={<Start />} />
+        <Route path="guia" element={<Guide />} />
         <Route path="inspections/:id" element={<HubRoute />} />
         <Route path="inspections/:id/tyres/:pos" element={<TyreRoute />} />
         <Route path="inspections/:id/damages" element={<DamageRoute />} />

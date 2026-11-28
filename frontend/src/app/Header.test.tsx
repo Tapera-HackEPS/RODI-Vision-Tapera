@@ -13,3 +13,8 @@ test("toggle switches to the dashboard and remembers it", async () => {
   expect(localStorage.getItem("rodi.view")).toBe("dashboard");
   expect(screen.getByText("panel")).toBeInTheDocument();
 });
+
+test("mobile header links to the guide", () => {
+  render(<MemoryRouter><Header view="mobile" /></MemoryRouter>);
+  expect(screen.getByRole("link", { name: "Ayuda" })).toHaveAttribute("href", "/m/guia");
+});

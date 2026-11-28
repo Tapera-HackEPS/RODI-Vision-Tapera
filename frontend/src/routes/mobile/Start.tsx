@@ -3,6 +3,30 @@ import { Link, useNavigate } from "react-router-dom";
 import { api } from "../../api/client";
 import type { Inspection } from "../../api/types";
 
+const HELP_KEY = "rodi.helpHidden";
+const STEPS = [
+  "Escribe la matrícula y empieza.",
+  "Por cada rueda: foto del flanco y fotos del dibujo con la tarjeta.",
+  "Marca los daños tocando el dibujo del coche.",
+  "Abre el informe y compártelo con el cliente.",
+];
+
+export function HowItWorks() {
+  const [hidden, setHidden] = useState(() => localStorage.getItem(HELP_KEY) === "1");
+  if (hidden) return <Link to="/m/guia" className="help-link">Cómo funciona</Link>;
+  return (
+    <section className="card howto">
+      <div className="row" style={{ justifyContent: "space-between" }}>
+        <h2 style={{ margin: 0 }}>Cómo funciona</h2>
+        <button type="button" className="link-btn" style={{ flex: "none" }}
+          onClick={() => { localStorage.setItem(HELP_KEY, "1"); setHidden(true); }}>Ocultar</button>
+      </div>
+      <ol>{STEPS.map((s) => <li key={s}>{s}</li>)}</ol>
+      <Link to="/m/guia">Ver la guía completa</Link>
+    </section>
+  );
+}
+
 export function Start() {
   const nav = useNavigate();
   const [plate, setPlate] = useState("");
@@ -19,6 +43,7 @@ export function Start() {
   return (
     <main className="screen stack">
       <h1>Nueva recepción</h1>
+      <HowItWorks />
       <form onSubmit={start} className="stack">
         <div>
           <label htmlFor="plate">Matrícula</label>
