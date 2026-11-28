@@ -1,0 +1,1 @@
+"""Scoring contract (frozen, versioned)."""

@@ -1,0 +1,259 @@
+{
+  "$defs": {
+    "Calibration": {
+      "properties": {
+        "id": {
+          "default": "identity",
+          "title": "Id",
+          "type": "string"
+        },
+        "a": {
+          "default": 1.0,
+          "title": "A",
+          "type": "number"
+        },
+        "b": {
+          "default": 0.0,
+          "title": "B",
+          "type": "number"
+        }
+      },
+      "title": "Calibration",
+      "type": "object"
+    },
+    "ImageDiag": {
+      "properties": {
+        "file": {
+          "title": "File",
+          "type": "string"
+        },
+        "used": {
+          "title": "Used",
+          "type": "boolean"
+        },
+        "mm_per_px": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Mm Per Px"
+        },
+        "marker_reproj_px": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Marker Reproj Px"
+        },
+        "grooves_mm": {
+          "items": {
+            "type": "number"
+          },
+          "title": "Grooves Mm",
+          "type": "array"
+        },
+        "reject_reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reject Reason"
+        }
+      },
+      "required": [
+        "file",
+        "used"
+      ],
+      "title": "ImageDiag",
+      "type": "object"
+    },
+    "L3Result": {
+      "properties": {
+        "depth_mm": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "propertyNames": {
+            "enum": [
+              "inner",
+              "centre",
+              "outer"
+            ]
+          },
+          "title": "Depth Mm",
+          "type": "object"
+        },
+        "min_mm": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Min Mm"
+        },
+        "traffic_light": {
+          "anyOf": [
+            {
+              "enum": [
+                "ILLEGAL",
+                "REPLACE",
+                "PLAN",
+                "OK"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Traffic Light"
+        },
+        "per_zone_confidence": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "propertyNames": {
+            "enum": [
+              "inner",
+              "centre",
+              "outer"
+            ]
+          },
+          "title": "Per Zone Confidence",
+          "type": "object"
+        },
+        "per_zone_spread_mm": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "propertyNames": {
+            "enum": [
+              "inner",
+              "centre",
+              "outer"
+            ]
+          },
+          "title": "Per Zone Spread Mm",
+          "type": "object"
+        },
+        "images": {
+          "items": {
+            "$ref": "#/$defs/ImageDiag"
+          },
+          "title": "Images",
+          "type": "array"
+        },
+        "calibration": {
+          "$ref": "#/$defs/Calibration"
+        },
+        "orientation": {
+          "default": "unknown",
+          "enum": [
+            "inner_left",
+            "inner_right",
+            "unknown"
+          ],
+          "title": "Orientation",
+          "type": "string"
+        }
+      },
+      "required": [
+        "depth_mm"
+      ],
+      "title": "L3Result",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "schema_version": {
+      "const": "1.0",
+      "default": "1.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "level": {
+      "title": "Level",
+      "type": "integer"
+    },
+    "element_id": {
+      "title": "Element Id",
+      "type": "string"
+    },
+    "status": {
+      "enum": [
+        "ok",
+        "partial",
+        "failed"
+      ],
+      "title": "Status",
+      "type": "string"
+    },
+    "result": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/L3Result"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "confidence": {
+      "title": "Confidence",
+      "type": "number"
+    },
+    "warnings": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Warnings",
+      "type": "array"
+    },
+    "engine": {
+      "title": "Engine",
+      "type": "string"
+    },
+    "processing_ms": {
+      "title": "Processing Ms",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "level",
+    "element_id",
+    "status",
+    "confidence",
+    "engine",
+    "processing_ms"
+  ],
+  "title": "Envelope[L3Result]",
+  "type": "object"
+}
