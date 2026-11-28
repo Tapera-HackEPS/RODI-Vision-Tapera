@@ -155,7 +155,7 @@ Confidence per zone is `clip(0.4·quality + 0.3·(1 − spread/0.5) + 0.3·min(n
 
 ### Second method: a €1 coin (no printing needed)
 
-Push a €1 coin upright into a groove until it touches the bottom and photograph its face square-on from the side of the tyre, about a hand's width away. **One photo per zone**, named by zone:
+Push a €1 coin upright into a groove until it touches the bottom, against the groove wall nearest the camera, and photograph its face square-on from the side of the tyre, about a hand's width away, **with the phone at tread height** (from above, the camera sees into the groove past the wall and the depth reads low). **One photo per zone**, named by zone:
 
 ```text
 in/t1_inner.jpg  in/t1_centre.jpg  in/t1_outer.jpg     # or in/t1/inner.jpg …
@@ -163,7 +163,11 @@ in/t1_inner.jpg  in/t1_centre.jpg  in/t1_outer.jpg     # or in/t1/inner.jpg …
 
 Accepted zone names: `inner`/`int`/`interior`, `centre`/`center`/`centro`/`cen`, `outer`/`ext`/`exterior` (any case). `--method auto` (default) uses the coin when every photo of a tyre is named by zone, otherwise the card. `--method coin` forces it; then unnamed `_1`, `_2`, `_3` mean inner, centre, outer.
 
-How it measures: the gold ring of the coin is found by colour and a circle is fitted to its outer edge with sub-pixel refinement. The 23.25 mm diameter gives the scale. The rib in front of the coin hides the part inside the groove; the line where it starts is fitted inside the coin, and depth = radius − distance from the centre to that line, so a tilted tyre or phone roll does not matter. Engine `coin-1eur`. Synthetic accuracy: worst error 0.044 mm, with blur and noise included, and no real photos yet.
+How it measures (tuned on real photos: pale ring, centre often darker than the ring, light-grey rib tops, backgrounds of the same hue):
+1. The coin is found by shape (Hough circles), confirmed by colour only relatively (the ring is yellower than the centre), then its outer rim is refined sub-pixel on radial rays. The 23.25 mm diameter gives the scale.
+2. The hidden part is where the coin's colour disappears just inside the rim; the tread line passes through the points where it stops, then is refined along the ring's colour edge. Depth = radius − distance from the centre to that line. Phone rotation and a tilted tyre do not matter.
+
+Engine `coin-1eur`. Synthetic accuracy (realistic colours, blur, noise, any rotation): worst error 0.1 mm. On the first real photos the coin and the tread line are found correctly; accuracy against a gauge is not measured yet.
 
 Reject reasons: `coin_not_found`, `coin_too_small` (radius under 100 px: get closer), `coin_tilted` (not face-on), `blurry`, `coin_not_in_groove` (no tread line across the coin), `implausible_depth` (outside 0.3–12 mm), `unreadable`.
 

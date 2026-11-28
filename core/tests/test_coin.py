@@ -13,6 +13,22 @@ def test_depth_recovered(depth, tilt):
     assert shot.depth_mm == pytest.approx(depth, abs=0.1)
 
 
+@pytest.mark.parametrize("depth", [2.0, 4.5, 7.5])
+@pytest.mark.parametrize("tilt", [0, -8])
+def test_depth_recovered_with_real_coin_colours(depth, tilt):
+    # pale ring, darker centre, light-grey rib top, beige background (as in real photos)
+    shot = measure_coin_shot(coin_scene(depth, tilt_deg=tilt, realistic=True, seed=int(depth * 10)))
+    assert shot.reject_reason is None, shot.reject_reason
+    assert shot.depth_mm == pytest.approx(depth, abs=0.15)
+
+
+@pytest.mark.parametrize("rotate", [1, 2, 3])
+def test_any_phone_orientation(rotate):
+    shot = measure_coin_shot(coin_scene(5.0, realistic=True, rotate=rotate))
+    assert shot.reject_reason is None, shot.reject_reason
+    assert shot.depth_mm == pytest.approx(5.0, abs=0.15)
+
+
 def test_scale_independent_of_distance():
     near = measure_coin_shot(coin_scene(5.0, r_px=330, size=(1100, 1100), centre=(550, 520)))
     far = measure_coin_shot(coin_scene(5.0, r_px=140))

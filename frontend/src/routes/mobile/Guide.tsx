@@ -30,8 +30,9 @@ export function Guide() {
         <p>Elige arriba cómo medir: <b>Moneda 1 €</b> o <b>Tarjeta</b>. La app recuerda tu elección.</p>
         <h3>Con la moneda de 1 €</h3>
         <ol>
-          <li>Mete la moneda de pie en un surco, hasta que toque el fondo (no encima de un testigo de desgaste).</li>
-          <li>Ponte al lado de la rueda y haz la foto de frente a la cara de la moneda, a un palmo. Que se vea entera por encima del caucho.</li>
+          <li>Mete la moneda de pie en un surco, hasta que toque el fondo (no encima de un testigo de desgaste) y pegada a la pared del surco más cercana al móvil.</li>
+          <li>Pon el móvil <b>a la altura del dibujo</b>, mirando en horizontal: si la foto se hace desde arriba, se ve la moneda por dentro del surco y mide de menos. Apoya el móvil en algo si hace falta.</li>
+          <li>Haz la foto de frente a la cara de la moneda, a un palmo, y toca la moneda en la pantalla para enfocarla. La moneda tiene que verse redonda, no ovalada ni de canto.</li>
           <li>Haz una foto por zona con su botón: <b>interior</b>, <b>centro</b> y <b>exterior</b>. Cada zona muestra su medida.</li>
         </ol>
         <h3>Con la tarjeta RODI</h3>
