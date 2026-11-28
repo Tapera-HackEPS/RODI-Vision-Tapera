@@ -1,0 +1,2 @@
+# Keep uv's cache and managed Pythons inside the repo (sandbox-friendly)
+cache-dir = ".uv-cache"

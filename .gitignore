@@ -29,3 +29,7 @@ dist/
 # OS
 .DS_Store
 docs/superpowers
+# Local tooling
+.uv-cache/
+.uv-python/
+.superpowers/
