@@ -9,6 +9,8 @@ import sys
 from collections.abc import Callable, Iterator
 from pathlib import Path
 
+import cv2
+import numpy as np
 from rodi_core.contract.v1 import Envelope
 
 
@@ -67,6 +69,33 @@ def _iter_file(path: Path) -> Iterator[tuple[str, str]]:
                     _warn(f"{path.name} line {n}: invalid record, skipped")
                     continue
                 yield eid, str(text)
+
+
+IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png", ".heic", ".webp"}
+
+
+def _is_image(path: Path) -> bool:
+    return path.is_file() and path.suffix.lower() in IMAGE_SUFFIXES
+
+
+def iter_l2_inputs(directory: Path) -> Iterator[tuple[str, list[Path]]]:
+    """Yield (element_id, image paths): one per image file, one per subfolder (grouped)."""
+    for path in sorted(Path(directory).iterdir()):
+        if _is_image(path):
+            yield path.stem, [path]
+        elif path.is_dir():
+            images = sorted(p for p in path.iterdir() if _is_image(p))
+            if images:
+                yield path.name, images
+
+
+def load_image(path: Path) -> np.ndarray | None:
+    """Decode to a BGR array; None when the file is unreadable or not an image."""
+    try:
+        data = np.fromfile(str(path), dtype=np.uint8)
+        return cv2.imdecode(data, cv2.IMREAD_COLOR) if data.size else None
+    except (OSError, cv2.error):
+        return None
 
 
 def run_safely(

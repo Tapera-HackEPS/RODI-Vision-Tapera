@@ -9,9 +9,16 @@ from datetime import date
 from pathlib import Path
 
 from rodi_core.contract.v1 import Envelope, write_envelope
+from rodi_core.ocr import get_ocr_engine, read_sidewall
 from rodi_core.tyre.decode import parse_sidewall_text
 
-from rodi_score.io import iter_l1_inputs, run_safely, safe_filename
+from rodi_score.io import (
+    iter_l1_inputs,
+    iter_l2_inputs,
+    load_image,
+    run_safely,
+    safe_filename,
+)
 
 
 def _iso_date(s: str) -> date:
@@ -48,6 +55,76 @@ def _write_sanitised(env: Envelope, safe: str, out_dir: Path) -> None:
     path.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
 
 
+def _failed(eid: str, level: int, reason: str, engine: str) -> Envelope:
+    return Envelope(
+        level=level,
+        element_id=eid,
+        status="failed",
+        result=None,
+        confidence=0.0,
+        warnings=[reason],
+        engine=engine,
+        processing_ms=0,
+    )
+
+
+def _emit(env: Envelope, eid: str, out_dir: Path, counts: Counter[str]) -> None:
+    try:
+        safe = safe_filename(eid)
+        if safe == eid:
+            write_envelope(env, out_dir)
+        else:
+            _write_sanitised(env, safe, out_dir)
+    except (ValueError, OSError) as e:
+        print(f"warning: could not write element {safe_filename(eid)!r}: {e}", file=sys.stderr)
+        counts["failed"] += 1
+        return
+    counts[env.status] += 1
+
+
+def _summary(counts: Counter[str]) -> None:
+    print(
+        f"{sum(counts.values())} elements: ok={counts['ok']}, "
+        f"partial={counts['partial']}, failed={counts['failed']}",
+        file=sys.stderr,
+    )
+
+
+def _run_l2(in_dir: Path, out_dir: Path, today: date, allow_external_ai: bool) -> int:
+    counts: Counter[str] = Counter()
+    engines = None  # built once, on the first element with a decodable image
+    provider = None
+    if allow_external_ai:
+        from rodi_core.ai import get_provider
+        from rodi_core.config import Settings
+
+        provider = get_provider(Settings(provider="gemini", allow_external_ai=True))
+    for eid, paths in iter_l2_inputs(in_dir):
+        imgs = [im for im in (load_image(p) for p in paths) if im is not None]
+        if not imgs:
+            env = _failed(eid, 2, "unreadable or corrupt image", "none")
+        else:
+            if engines is None:
+                try:
+                    engines = [get_ocr_engine("paddle")]
+                except Exception as e:  # noqa: BLE001 - nothing usable: broken environment
+                    print(f"error: no OCR engine available: {e}", file=sys.stderr)
+                    return 1
+            env = run_safely(
+                eid,
+                lambda i=imgs: read_sidewall(i, engines, provider, today),
+                level=2,
+                engine=engines[0].name,
+            )
+            if len(imgs) < len(paths):
+                env = env.model_copy(
+                    update={"warnings": [*env.warnings, "some images were unreadable and skipped"]}
+                )
+        _emit(env, eid, out_dir, counts)
+    _summary(counts)
+    return 0
+
+
 def _run_l1(in_dir: Path, out_dir: Path, today: date) -> int:
     counts: Counter[str] = Counter()
     for eid, text in iter_l1_inputs(in_dir):
@@ -73,14 +150,17 @@ def _run_l1(in_dir: Path, out_dir: Path, today: date) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     args = _build_parser().parse_args(argv)
-    if args.level != "l1":
+    if args.level not in ("l1", "l2"):
         print(f"{args.level}: not implemented", file=sys.stderr)
         return 1
     if not args.in_dir.is_dir():
         print(f"error: input directory not found: {args.in_dir}", file=sys.stderr)
         return 1
+    today = args.today or date.today()
     try:
-        return _run_l1(args.in_dir, args.out_dir, args.today or date.today())
+        if args.level == "l2":
+            return _run_l2(args.in_dir, args.out_dir, today, args.allow_external_ai)
+        return _run_l1(args.in_dir, args.out_dir, today)
     except OSError as e:
         print(f"error: {e}", file=sys.stderr)
         return 1

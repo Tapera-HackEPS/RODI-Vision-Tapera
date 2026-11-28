@@ -15,9 +15,18 @@ _MS = re.compile(r"M\+S|M/S|M&S")
 _3PMSF = re.compile(r"3PMSF")
 
 
+def extract_flags(text: str) -> Flags:
+    up = text.upper()
+    return Flags(
+        xl=bool(_XL.search(up)),
+        run_flat=bool(_RF.search(up)),
+        m_s=bool(_MS.search(up)),
+        three_pmsf=bool(_3PMSF.search(up)),
+    )
+
+
 def parse_sidewall_text(text: str, today: date) -> Envelope[L1Result]:
     t0 = time.perf_counter()
-    up = text.upper()
     warnings: list[str] = []
 
     size = parse_size(text)
@@ -29,12 +38,7 @@ def parse_sidewall_text(text: str, today: date) -> Envelope[L1Result]:
     if dot is None:
         warnings.append("no DOT date code found")
 
-    flags = Flags(
-        xl=bool(_XL.search(up)),
-        run_flat=bool(_RF.search(up)),
-        m_s=bool(_MS.search(up)),
-        three_pmsf=bool(_3PMSF.search(up)),
-    )
+    flags = extract_flags(text)
 
     found = (size is not None) + dot_ok
     status = ("failed", "partial", "ok")[found]
