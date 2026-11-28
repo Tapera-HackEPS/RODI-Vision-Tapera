@@ -1,0 +1,27 @@
+# One config for both places: SITE_ADDRESS=:80 locally (plain HTTP, use tunnel.sh for the phone),
+# SITE_ADDRESS=your.domain on the VPS (Caddy gets a Let's Encrypt certificate by itself).
+{$SITE_ADDRESS::80} {
+	encode gzip
+
+	# Plates, customer names and photos stay behind a password.
+	basic_auth {
+		{$AUTH_USER} {$AUTH_HASH}
+	}
+
+	handle /api/* {
+		request_body {
+			max_size 50MB
+		}
+		reverse_proxy api:8000 {
+			transport http {
+				read_timeout 300s
+			}
+		}
+	}
+
+	handle {
+		root * /srv
+		try_files {path} /index.html
+		file_server
+	}
+}

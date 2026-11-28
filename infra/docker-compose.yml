@@ -1,0 +1,27 @@
+# Same stack locally and on the VPS; only infra/.env changes (SITE_ADDRESS, AUTH_*).
+#   docker compose -f infra/docker-compose.yml up -d --build
+name: rodi
+services:
+  api:
+    build: { context: .., dockerfile: api/Dockerfile }
+    env_file: .env
+    volumes:
+      - db:/data
+      - media:/media
+    restart: unless-stopped
+  web:
+    build: { context: .., dockerfile: frontend/Dockerfile }
+    env_file: .env
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on: [api]
+    restart: unless-stopped
+volumes:
+  db:
+  media:
+  caddy_data:
+  caddy_config:
