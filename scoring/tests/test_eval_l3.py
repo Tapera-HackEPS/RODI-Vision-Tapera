@@ -83,3 +83,14 @@ def test_eval_l3_fit_excludes_borrowed_but_mae_includes_them(tmp_path, capsys):
     assert c["id"] == "fit-offset-n2" and abs(c["b"] + 0.5) < 1e-6
     overall = next(line for line in capsys.readouterr().out.splitlines() if line.startswith("overall"))
     assert "n=3" in overall and "MAE=1.333" in overall  # (0.5 + 0.5 + 3.0) / 3
+
+
+def test_eval_l3_fit_out_of_bounds_offset_exits_1(tmp_path, capsys):
+    pred = tmp_path / "pred"
+    _pred(pred, "t1", {"inner": 5.0, "centre": 4.0, "outer": 3.0},
+          raw={"inner": 5.0, "centre": 4.0, "outer": 3.0})
+    g = tmp_path / "g.csv"
+    _gauge(g, [("t1", "inner", 6.5), ("t1", "centre", 5.5), ("t1", "outer", 4.5)])
+    cal = tmp_path / "cal.json"
+    assert eval_l3.main(["--pred", str(pred), "--gauge", str(g), "--fit", "--out", str(cal)]) == 1
+    assert "calibration offset out of bounds" in capsys.readouterr().err and not cal.exists()

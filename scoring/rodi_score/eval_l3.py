@@ -130,7 +130,11 @@ def main(argv: list[str] | None = None) -> int:
         if not raw_pairs[0]:
             print("error: no (raw, gauge) pairs to fit", file=sys.stderr)
             return 1
-        calib, before, after = fit_calibration(*raw_pairs)
+        try:
+            calib, before, after = fit_calibration(*raw_pairs)
+        except ValueError as e:
+            print(f"error: {e}", file=sys.stderr)
+            return 1
         args.out.parent.mkdir(parents=True, exist_ok=True)
         args.out.write_text(json.dumps(calib.model_dump(), indent=2) + "\n", encoding="utf-8")
         print(f"calibration {calib.id}: a={calib.a:.4f} b={calib.b:+.4f} (n={len(raw_pairs[0])}) -> {args.out}")

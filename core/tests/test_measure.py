@@ -323,3 +323,29 @@ def test_zone_borrowed_in_only_some_shots_is_not_borrowed(monkeypatch):
     monkeypatch.setattr(measure, "_measure_shot", fake)
     e = measure_tread([("a.jpg", None), ("b.jpg", None)], Calibration(), orientation="inner_left")
     assert e.result.borrowed_zones == [] and e.result.traffic_light == "OK"
+
+
+# --- final review: bounded calibration offset ---------------------------------
+
+def test_load_calibration_rejects_large_offset(tmp_path):
+    p = tmp_path / "c.json"
+    p.write_text('{"id": "bad", "a": 1.0, "b": 1.5}')
+    with pytest.raises(ValueError, match="invalid calibration"):
+        load_calibration(p)
+    p.write_text('{"id": "bad", "a": 1.0, "b": -1.5}')
+    with pytest.raises(ValueError, match="invalid calibration"):
+        load_calibration(p)
+    p.write_text('{"id": "ok", "a": 1.0, "b": -1.0}')
+    assert load_calibration(p).b == -1.0
+
+
+def test_fit_raises_on_out_of_bounds_offset():
+    raw = [3.0, 4.0, 5.0, 6.0]
+    with pytest.raises(ValueError, match="calibration offset out of bounds"):
+        fit_calibration(raw, [r + 1.5 for r in raw])
+
+
+def test_fit_raises_on_out_of_bounds_affine_offset():
+    raw = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0]
+    with pytest.raises(ValueError, match="calibration offset out of bounds"):
+        fit_calibration(raw, [1.2 * r - 1.6 for r in raw])

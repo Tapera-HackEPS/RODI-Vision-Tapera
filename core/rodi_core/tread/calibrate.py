@@ -22,6 +22,9 @@ MIN_POINTS_AFFINE = 8  # below this only the offset b is fitted (a = 1)
 # within A_BOUNDS, and only if its LOO MAE beats offset-only's.
 MIN_RAW_RANGE_AFFINE_MM = 3.0
 A_BOUNDS = (0.8, 1.25)
+# Safety: an offset beyond 1 mm means the gauge data or the capture protocol
+# is wrong; such a calibration is refused rather than silently clamped.
+MAX_ABS_B_MM = 1.0
 
 
 def apply_calibration(raw_mm: float, calib: Calibration) -> float:
@@ -31,8 +34,11 @@ def apply_calibration(raw_mm: float, calib: Calibration) -> float:
 
 def _validate(c: Calibration) -> Calibration:
     lo, hi = A_BOUNDS
-    if not (math.isfinite(c.a) and math.isfinite(c.b)) or not lo <= c.a <= hi:
-        raise ValueError(f"a must be finite and within [{lo}, {hi}] and b finite, got a={c.a!r}, b={c.b!r}")
+    if not (math.isfinite(c.a) and math.isfinite(c.b)) or not lo <= c.a <= hi or abs(c.b) > MAX_ABS_B_MM:
+        raise ValueError(
+            f"a must be finite and within [{lo}, {hi}] and b finite with |b| <= {MAX_ABS_B_MM}, "
+            f"got a={c.a!r}, b={c.b!r}"
+        )
     return c
 
 
@@ -81,7 +87,8 @@ def fit_calibration(raw: Sequence[float], gauge: Sequence[float]) -> tuple[Calib
     if n >= MIN_POINTS_AFFINE, the raw range is >= MIN_RAW_RANGE_AFFINE_MM,
     the fitted a lies in A_BOUNDS and its LOO MAE beats offset-only's (in each
     LOO fold an out-of-bounds slope falls back to offset). The id names the
-    model used.
+    model used. Raises ValueError if the returned offset is not finite or
+    |b| > MAX_ABS_B_MM (never clamped).
     """
     r = np.asarray(raw, dtype=np.float64)
     g = np.asarray(gauge, dtype=np.float64)
@@ -101,4 +108,9 @@ def fit_calibration(raw: Sequence[float], gauge: Sequence[float]) -> tuple[Calib
         loo_affine = _loo_mae(r, g, affine=True)
         if loo_affine < after:
             (a, b), after, model = affine, loo_affine, "affine"
+    if not math.isfinite(b) or abs(b) > MAX_ABS_B_MM:
+        raise ValueError(
+            f"calibration offset out of bounds — check gauge data: b={b:+.3f} mm "
+            f"({model} fit, n={n}), allowed |b| <= {MAX_ABS_B_MM} mm"
+        )
     return Calibration(id=f"fit-{model}-n{n}", a=a, b=b), before, after
