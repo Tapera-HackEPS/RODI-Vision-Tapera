@@ -3,8 +3,10 @@
 {$SITE_ADDRESS::80} {
 	encode gzip
 
-	# Plates, customer names and photos stay behind a password.
-	basic_auth {
+	# Everything needs the password except what the customer's shared link opens:
+	# their report and its photos, addressed by unguessable 128-bit ids.
+	@private not path_regexp ^/api/(inspections/[0-9a-f]{32}/report|media/[0-9a-f]{32})$
+	basic_auth @private {
 		{$AUTH_USER} {$AUTH_HASH}
 	}
 

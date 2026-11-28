@@ -65,6 +65,7 @@ export function DamageStep({ inspectionId }: { inspectionId: string }) {
   const [vocab, setVocab] = useState<Vocab | null>(null);
   const [zone, setZone] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   useEffect(() => { api.vocab().then(setVocab).catch((e) => setActionError(e.message)); }, []);
 
   const highlights = useMemo(() => {
@@ -88,8 +89,20 @@ export function DamageStep({ inspectionId }: { inspectionId: string }) {
       <h1>Daños de carrocería</h1>
       <p className="muted" style={{ margin: 0 }}>Toca la zona del coche donde está el daño. El frontal está arriba.</p>
       <CarDiagram highlights={highlights} labels={vocab.zones} onZoneTap={setZone} selected={zone} />
+      <div>
+        <label htmlFor="zone-list">O elige la zona en una lista</label>
+        <select id="zone-list" value="" onChange={(e) => e.target.value && setZone(e.target.value)}>
+          <option value="">Elegir zona…</option>
+          {Object.entries(vocab.groups).map(([g, zs]) => (
+            <optgroup key={g} label={g.charAt(0).toUpperCase() + g.slice(1)}>
+              {zs.map((z) => <option key={z} value={z}>{vocab.zones[z] ?? z}</option>)}
+            </optgroup>
+          ))}
+        </select>
+      </div>
       <button type="button" className="wide" disabled title="Disponible pronto">Subir vídeo 360° (próximamente)</button>
       {actionError && <p className="error" role="alert">{actionError}</p>}
+      {notice && <p className="error" role="status">{notice}</p>}
 
       {data.damages.length === 0 ? (
         <p className="muted">Sin daños marcados. Si el coche está bien, ve directamente al informe.</p>
@@ -120,8 +133,12 @@ export function DamageStep({ inspectionId }: { inspectionId: string }) {
         <DamageSheet zone={zone} vocab={vocab} onClose={() => setZone(null)}
           onSave={async (d, photo) => {
             const created = await api.addDamage(inspectionId, { zone, ...d });
-            if (photo) await api.damagePhoto(created.id, photo);
-            setZone(null);
+            setZone(null); // the damage exists now: never offer to save it twice
+            setNotice(null);
+            if (photo) {
+              try { await api.damagePhoto(created.id, photo); }
+              catch (e) { setNotice(`Daño guardado, pero la foto no se ha subido: ${(e as Error).message}`); }
+            }
             await reload();
           }} />
       )}

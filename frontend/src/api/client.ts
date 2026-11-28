@@ -3,6 +3,19 @@ import type {
 } from "./types";
 
 const BASE = "/api";
+const TIMEOUT_MS = 90_000; // CPU OCR on a VPS is slow; longer than this is a dead connection
+
+const PYDANTIC_ES: Record<string, string> = {
+  less_than_equal: "El valor es demasiado alto",
+  less_than: "El valor es demasiado alto",
+  greater_than_equal: "El valor no puede ser negativo",
+  greater_than: "El valor es demasiado bajo",
+  string_too_long: "El texto es demasiado largo",
+  missing: "Falta un dato obligatorio",
+  literal_error: "Opción no válida",
+  int_parsing: "Escribe solo números",
+  float_parsing: "Escribe un número",
+};
 
 export class ApiError extends Error {
   constructor(public status: number, message: string) { super(message); }
@@ -10,20 +23,37 @@ export class ApiError extends Error {
 
 function detailMessage(detail: unknown): string {
   if (typeof detail === "string") return detail;
-  if (Array.isArray(detail)) return detail.map((d) => String(d?.msg ?? d).replace(/^Value error, /, "")).join(". ");
+  if (Array.isArray(detail)) {
+    return detail.map((d) => {
+      const msg = String(d?.msg ?? d);
+      if (msg.startsWith("Value error, ")) return msg.slice(13); // our own Spanish validators
+      return PYDANTIC_ES[d?.type] ?? "Dato no válido";
+    }).join(". ");
+  }
   return "Error inesperado del servidor.";
 }
 
 async function req<T>(path: string, init: RequestInit = {}): Promise<T> {
   let r: Response;
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), TIMEOUT_MS);
   try {
-    r = await fetch(BASE + path, init);
+    r = await fetch(BASE + path, { ...init, signal: ctl.signal });
   } catch {
-    throw new ApiError(0, "Sin conexión con el servidor: revisa la red y vuelve a intentarlo.");
+    throw new ApiError(0, ctl.signal.aborted
+      ? "La conexión ha tardado demasiado: revisa la red y repite."
+      : "Sin conexión con el servidor: revisa la red y vuelve a intentarlo.");
+  } finally {
+    clearTimeout(timer);
   }
   if (r.status === 204) return undefined as T;
   const body = await r.json().catch(() => ({}));
-  if (!r.ok) throw new ApiError(r.status, detailMessage((body as { detail?: unknown }).detail));
+  if (!r.ok) {
+    const detail = (body as { detail?: unknown }).detail;
+    if (detail === undefined && r.status === 413) throw new ApiError(413, "La foto es demasiado grande: haz otra con menos resolución.");
+    if (detail === undefined && r.status >= 500) throw new ApiError(r.status, "El servidor no responde ahora mismo: espera un momento y repite.");
+    throw new ApiError(r.status, detailMessage(detail));
+  }
   return body as T;
 }
 

@@ -51,3 +51,30 @@ test("video upload is shown but not available yet", async () => {
   render(<MemoryRouter><DamageStep inspectionId="i1" /></MemoryRouter>);
   expect(await screen.findByRole("button", { name: /Subir vídeo 360/ })).toBeDisabled();
 });
+
+test("a failed photo keeps the damage and does not duplicate it", async () => {
+  let adds = 0;
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+    const u = String(input);
+    if (u.endsWith("/vocab")) return new Response(JSON.stringify(VOCAB));
+    if (u.endsWith("/photo")) return new Response(JSON.stringify({ detail: "La foto supera 15 MB" }), { status: 413 });
+    if (init?.method === "POST") { adds++; return new Response(JSON.stringify(dmg({ zone: "hood" }))); }
+    return new Response(JSON.stringify(inspection()));
+  });
+  render(<MemoryRouter><DamageStep inspectionId="i1" /></MemoryRouter>);
+  await userEvent.click(await screen.findByTestId("zone-hood"));
+  await userEvent.click(screen.getByRole("button", { name: "Abolladura" }));
+  await userEvent.upload(screen.getByTestId("photo-input-damage"), new File(["x"], "d.jpg", { type: "image/jpeg" }));
+  await userEvent.click(screen.getByRole("button", { name: "Guardar daño" }));
+  expect(await screen.findByText(/Daño guardado, pero la foto no se ha subido/)).toBeVisible();
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(adds).toBe(1);
+});
+
+test("a zone can be picked from a list instead of the diagram", async () => {
+  mockFetch({ "GET /vocab": () => ({ ...VOCAB, groups: { frontal: ["front_bumper"], "capó": ["hood"] } }),
+    "GET /inspections/i1": () => inspection() });
+  render(<MemoryRouter><DamageStep inspectionId="i1" /></MemoryRouter>);
+  await userEvent.selectOptions(await screen.findByLabelText("O elige la zona en una lista"), "hood");
+  expect(screen.getByRole("dialog", { name: "Capó" })).toBeVisible();
+});

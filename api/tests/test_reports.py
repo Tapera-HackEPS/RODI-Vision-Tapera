@@ -63,3 +63,11 @@ def test_intake_endpoint_html(client, insp):
 
 def test_video_upload_reserved(client, insp):
     assert client.post(f"/api/inspections/{insp}/video").status_code == 501
+
+
+def test_ids_match_the_public_link_pattern(client, insp, jpeg_bytes):
+    # infra/Caddyfile leaves /api/inspections/<32 hex>/report and /api/media/<32 hex> public.
+    import re
+    d = client.post(f"/api/inspections/{insp}/damages", json={"zone": "hood", "type": "dent"}).json()
+    mid = client.post(f"/api/damages/{d['id']}/photo", files=[("file", ("d.jpg", jpeg_bytes, "image/jpeg"))]).json()["overview_media_id"]
+    assert re.fullmatch(r"[0-9a-f]{32}", insp) and re.fullmatch(r"[0-9a-f]{32}", mid)

@@ -21,8 +21,15 @@ export function ManualTyreForm({ inspectionId, tyre, mode, initialSizeText, onSa
       if (dot.trim() && dot.trim() !== tyre.dot_code) body.dot_text = dot.trim();
     } else {
       for (const z of ZONES3) {
-        const v = depths[z].replace(",", ".").trim();
-        if (v !== "") body[`depth_${z}`] = Number(v);
+        const raw = depths[z].replace(",", ".").trim();
+        if (raw === "") continue;
+        const v = Number(raw);
+        if (!Number.isFinite(v) || v < 0 || v > 20) {
+          setError(`${ZONE3_ES[z]}: escribe una profundidad entre 0 y 20 mm.`);
+          return;
+        }
+        // Only zones the receptionist changed: an untouched estimated zone must stay estimated.
+        if (v !== tyre[`depth_${z}`]) body[`depth_${z}`] = v;
       }
     }
     setBusy(true); setError(null);
@@ -45,7 +52,7 @@ export function ManualTyreForm({ inspectionId, tyre, mode, initialSizeText, onSa
           {ZONES3.map((z) => (
             <div key={z}>
               <label htmlFor={`d-${z}`}>{ZONE3_ES[z]} (mm)</label>
-              <input id={`d-${z}`} type="number" inputMode="decimal" step="0.1" min="0" max="20"
+              <input id={`d-${z}`} type="text" inputMode="decimal" autoComplete="off" placeholder="0,0"
                 value={depths[z]} onChange={(e) => setDepths({ ...depths, [z]: e.target.value })} />
             </div>
           ))}

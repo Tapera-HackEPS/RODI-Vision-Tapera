@@ -23,3 +23,21 @@ test("validation error lists become a readable message", async () => {
     new Response(JSON.stringify({ detail: [{ msg: "Value error, zona desconocida" }] }), { status: 422 }));
   await expect(api.addDamage("i1", { zone: "x", type: "dent" })).rejects.toThrow("zona desconocida");
 });
+
+test("pydantic messages are translated to Spanish", async () => {
+  vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify(
+    { detail: [{ type: "less_than_equal", msg: "Input should be less than or equal to 20", loc: ["body", "km"] }] }), { status: 422 }));
+  await expect(api.patchInspection("i1", { km: 5 })).rejects.toThrow("El valor es demasiado alto");
+});
+
+test("a request that never answers times out with a Spanish message", async () => {
+  vi.useFakeTimers();
+  vi.spyOn(globalThis, "fetch").mockImplementation((_u, init) => new Promise((_res, rej) => {
+    init!.signal!.addEventListener("abort", () => rej(new DOMException("aborted", "AbortError")));
+  }));
+  const p = api.getInspection("i1");
+  const check = expect(p).rejects.toThrow("La conexión ha tardado demasiado");
+  await vi.advanceTimersByTimeAsync(91_000);
+  await check;
+  vi.useRealTimers();
+});
