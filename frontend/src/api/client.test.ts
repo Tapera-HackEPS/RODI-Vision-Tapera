@@ -4,7 +4,7 @@ afterEach(() => vi.restoreAllMocks());
 
 test("uploadTread posts files and orientation as multipart", async () => {
   const f = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify({ status: "ok" })));
-  await api.uploadTread("i1", "FL", [new File(["x"], "t.jpg")], "inner_left");
+  await api.uploadTread("i1", "FL", [new File(["x"], "t.jpg")], { orientation: "inner_left" });
   const [url, init] = f.mock.calls[0];
   expect(url).toBe("/api/inspections/i1/tyres/FL/tread");
   const body = init!.body as FormData;

@@ -114,3 +114,9 @@ label { display: block; font-weight: 600; font-size: .9rem; margin: 12px 0 4px; 
   border: 1px solid #4b535d; color: #fff; text-decoration: none; font-weight: 700; font-size: 1.1rem; flex: none; }
 .guide-page section { margin-top: 22px; } .guide-page ol, .guide-page ul { padding-left: 22px; } .guide-page li + li { margin-top: 6px; }
 .legend td { padding: 4px 8px 4px 0; }
+.segmented { display: flex; gap: 4px; background: #e9ecef; border-radius: 12px; padding: 4px; }
+.segmented button { flex: 1; border: 0; background: transparent; min-height: 44px; }
+.segmented button.on { background: var(--asphalt); color: #fff; }
+.coin-slots { display: grid; gap: 10px; } .coin-slot strong { font-size: 1.2rem; }
+.coin-slot .primary, .coin-slot button { margin-top: 8px; }
+.retake-line { margin: 6px 0 0; color: var(--REPLACE); font-weight: 600; font-size: .92rem; }

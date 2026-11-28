@@ -1,5 +1,5 @@
 import type {
-  Damage, DamageIn, Dashboard, Inspection, Orientation, Position, TreadOut, Tyre, TyrePut, Vehicle, Vocab,
+  Damage, DamageIn, Dashboard, Inspection, Orientation, Position, TreadOut, Tyre, TyrePut, Vehicle, Vocab, Zone3,
 } from "./types";
 
 const BASE = "/api";
@@ -76,8 +76,10 @@ export const api = {
     req<Inspection>(`/inspections/${id}`, json("PATCH", v)),
   uploadSidewall: (id: string, pos: Position, f: File[]) => req<Tyre>(`/inspections/${id}/tyres/${pos}/sidewall`, files(f)),
   putTyre: (id: string, pos: Position, body: TyrePut) => req<Tyre>(`/inspections/${id}/tyres/${pos}`, json("PUT", body)),
-  uploadTread: (id: string, pos: Position, f: File[], orientation?: Orientation) =>
-    req<TreadOut>(`/inspections/${id}/tyres/${pos}/tread`, files(f, { orientation })),
+  uploadTread: (id: string, pos: Position, f: File[],
+    opts: { orientation?: Orientation; method?: "card" | "coin"; zones?: Zone3[] } = {}) =>
+    req<TreadOut>(`/inspections/${id}/tyres/${pos}/tread`,
+      files(f, { orientation: opts.orientation, method: opts.method, zones: opts.zones?.join(",") })),
   addDamage: (id: string, d: DamageIn) => req<Damage>(`/inspections/${id}/damages`, json("POST", d)),
   patchDamage: (damageId: string, d: Partial<DamageIn>) => req<Damage>(`/damages/${damageId}`, json("PATCH", d)),
   deleteDamage: (damageId: string) => req<void>(`/damages/${damageId}`, { method: "DELETE" }),

@@ -6,7 +6,7 @@ import type { Inspection } from "../../api/types";
 const HELP_KEY = "rodi.helpHidden";
 const STEPS = [
   "Escribe la matrícula y empieza.",
-  "Por cada rueda: foto del flanco y fotos del dibujo con la tarjeta.",
+  "Por cada rueda: foto del flanco y fotos del dibujo con una moneda de 1 € (o la tarjeta).",
   "Marca los daños tocando el dibujo del coche.",
   "Abre el informe y compártelo con el cliente.",
 ];

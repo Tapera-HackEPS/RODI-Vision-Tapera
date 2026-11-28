@@ -153,6 +153,22 @@ uv run rodi-score l3 --in samples/l3 --out out/l3 --orientation inner_left
 
 Confidence per zone is `clip(0.4·quality + 0.3·(1 − spread/0.5) + 0.3·min(n,3)/3, 0, 1)`. Here `n` is the number of shots kept, and quality comes from the marker reprojection error in mm. The envelope confidence is the mean over the 3 zones, with unmeasured zones counting as 0.
 
+### Second method: a €1 coin (no printing needed)
+
+Push a €1 coin upright into a groove until it touches the bottom and photograph its face square-on from the side of the tyre, about a hand's width away. **One photo per zone**, named by zone:
+
+```text
+in/t1_inner.jpg  in/t1_centre.jpg  in/t1_outer.jpg     # or in/t1/inner.jpg …
+```
+
+Accepted zone names: `inner`/`int`/`interior`, `centre`/`center`/`centro`/`cen`, `outer`/`ext`/`exterior` (any case). `--method auto` (default) uses the coin when every photo of a tyre is named by zone, otherwise the card. `--method coin` forces it; then unnamed `_1`, `_2`, `_3` mean inner, centre, outer.
+
+How it measures: the gold ring of the coin is found by colour and a circle is fitted to its outer edge with sub-pixel refinement. The 23.25 mm diameter gives the scale. The rib in front of the coin hides the part inside the groove; the line where it starts is fitted inside the coin, and depth = radius − distance from the centre to that line, so a tilted tyre or phone roll does not matter. Engine `coin-1eur`. Synthetic accuracy: worst error 0.044 mm, with blur and noise included, and no real photos yet.
+
+Reject reasons: `coin_not_found`, `coin_too_small` (radius under 100 px: get closer), `coin_tilted` (not face-on), `blurry`, `coin_not_in_groove` (no tread line across the coin), `implausible_depth` (outside 0.3–12 mm), `unreadable`.
+
+Limits: the coin must reach the groove floor (not resting on a wear bar), and the rib in front must be the tread surface. On a mounted tyre the inner groove is seen past the other ribs, which can read deeper if the crown is curved; with a loose tyre, shoot each groove from its own side. The coin has its own calibration: `--coin-calib FILE` or `COIN_CALIB_PATH`.
+
 ### Calibration
 
 Depths are corrected as `a·raw + b` (clamped at 0). The calibration is looked up in this order:

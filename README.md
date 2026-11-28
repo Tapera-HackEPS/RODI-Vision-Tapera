@@ -11,7 +11,10 @@ Open the app on a phone (same Wi-Fi as the laptop running it, or the `infra/tunn
 1. **Start**: type the plate, tap *Empezar recepción*. Everything is saved on the server, so a closed page resumes from *Seguir con una recepción abierta*.
 2. **Tyres** (tap each of the 4 tyres on the car):
    - *Flanco*: photo of the size and DOT. If it can't be read, type them in the form.
-   - *Dibujo*: 1–3 photos of the RODI card held edge-on against the tread (≈40 cm, 2× zoom, the 4 black squares visible). A bad photo shows the reason and *Repetir foto*; *Introducir a mano* takes gauge readings.
+   - *Dibujo*, two ways (switch at the top, remembered):
+     - *Moneda 1 €* (default, no printing): a €1 coin pushed upright into the groove, one face-on photo per zone (interior, centro, exterior).
+     - *Tarjeta*: 1–3 photos of the printed RODI card held edge-on against the tread (≈40 cm, 2× zoom, the 4 black squares visible).
+     A bad photo shows the reason and *Repetir foto*; *Introducir a mano* takes gauge readings.
    - Result: depth in 3 zones and the traffic light (Ilegal < 1.6 mm, Sustituir < 3, Planificar < 4 or a zone not measured, Correcto ≥ 4).
 3. **Damages**: tap the zone on the car diagram (front at the top) or pick it from the list; choose type and severity; optional note and photo.
 4. **Report**: preview, *Compartir* (the customer opens the link without a password), *Hoja de taller* for the mechanic, then *Terminar recepción*.
@@ -52,7 +55,7 @@ infra/tunnel.sh                                      # HTTPS URL for the phone c
 
 **Data**: SQLite and photos live in the Docker volumes `rodi_db` and `rodi_media` (dev: `data/` and `media/`, git-ignored). Delete everything with `docker compose -f infra/docker-compose.yml down -v`.
 
-**Tread photos** need the printed card `assets/aruco_card/card_a4.pdf` (print at 100 %); the capture protocol is in [scoring/README.md](scoring/README.md).
+**Tread photos** need a €1 coin, or the printed card `assets/aruco_card/card_a4.pdf` (print at 100 %); both capture protocols are in [scoring/README.md](scoring/README.md).
 
 ## Scoring CLI
 

@@ -15,3 +15,4 @@ class Settings(BaseSettings):
     gemini_model: str = "gemini-2.5-flash"
     gemini_api_key: SecretStr | None = None
     calib_path: Path | None = None
+    coin_calib_path: Path | None = None  # separate fit for the coin method

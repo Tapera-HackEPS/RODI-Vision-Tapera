@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../../api/client";
-import type { Position, Tyre } from "../../api/types";
+import type { Position, Tyre, Zone3 } from "../../api/types";
 import { POSITION_ES, ZONE3_ES, ZONES3, mm } from "../../app/labels";
 import { CaptureGuide } from "../../components/CaptureGuide";
 import { ManualTyreForm } from "../../components/ManualTyreForm";
@@ -9,6 +9,8 @@ import { PhotoInput } from "../../components/PhotoInput";
 import { TrafficLight } from "../../components/TrafficLight";
 
 type Stage = "sidewall" | "tread";
+type Method = "card" | "coin";
+const METHOD_KEY = "rodi.treadMethod";
 
 export function TyreStep({ inspectionId, position, initialStage = "sidewall" }: {
   inspectionId: string; position: Position; initialStage?: Stage;
@@ -20,6 +22,9 @@ export function TyreStep({ inspectionId, position, initialStage = "sidewall" }: 
   const [manual, setManual] = useState(false);
   const [ocrFailed, setOcrFailed] = useState(false);
   const [reasons, setReasons] = useState<string[]>([]);
+  const [method, setMethodState] = useState<Method>(() => (localStorage.getItem(METHOD_KEY) === "card" ? "card" : "coin"));
+  const [zoneReasons, setZoneReasons] = useState<Partial<Record<Zone3, string[]>>>({});
+  const setMethod = (m: Method) => { localStorage.setItem(METHOD_KEY, m); setMethodState(m); setReasons([]); setZoneReasons({}); };
 
   useEffect(() => {
     api.getInspection(inspectionId)
@@ -39,9 +44,14 @@ export function TyreStep({ inspectionId, position, initialStage = "sidewall" }: 
     const failed = t.l2?.status === "failed";
     setOcrFailed(failed); setManual(failed);
   });
-  const tread = (files: File[]) => run(() => api.uploadTread(inspectionId, position, files), (r) => {
+  const tread = (files: File[]) => run(() => api.uploadTread(inspectionId, position, files, { method: "card" }), (r) => {
     setTyre(r.tyre); setReasons(r.status === "retake" ? r.reasons_es : []); setManual(false);
   });
+  const coin = (zone: Zone3, files: File[]) =>
+    run(() => api.uploadTread(inspectionId, position, files.slice(0, 1), { method: "coin", zones: [zone] }), (r) => {
+      setTyre(r.tyre); setManual(false);
+      setZoneReasons((prev) => ({ ...prev, [zone]: r.status === "retake" ? r.reasons_es : [] }));
+    });
 
   if (!tyre) return <main className="screen">{error ? <p className="error">{error}</p> : <p className="muted">Cargando…</p>}</main>;
   const hasDepth = ZONES3.some((z) => tyre[`depth_${z}`] != null);
@@ -91,14 +101,42 @@ export function TyreStep({ inspectionId, position, initialStage = "sidewall" }: 
 
       {stage === "tread" && (
         <>
-          <CaptureGuide kind="tread" />
-          {reasons.length > 0 && (
+          <div className="segmented" role="radiogroup" aria-label="Cómo medir el dibujo">
+            {(["coin", "card"] as Method[]).map((m) => (
+              <button key={m} type="button" role="radio" aria-checked={method === m} className={method === m ? "on" : ""}
+                onClick={() => setMethod(m)}>{m === "coin" ? "Moneda 1 €" : "Tarjeta"}</button>
+            ))}
+          </div>
+          <CaptureGuide kind={method === "coin" ? "coin" : "tread"} />
+          {method === "coin" && (
+            <div className="coin-slots">
+              {ZONES3.map((z) => (
+                <div key={z} className="card coin-slot" data-testid={`coin-${z}`}>
+                  <div className="row" style={{ justifyContent: "space-between" }}>
+                    <b style={{ flex: "none" }}>{ZONE3_ES[z]}</b>
+                    <strong style={{ flex: "none" }}>{mm(tyre[`depth_${z}`])}</strong>
+                  </div>
+                  {(zoneReasons[z] ?? []).map((r) => <p key={r} className="retake-line">{r}</p>)}
+                  <PhotoInput kind={`coin-${z}`} disabled={busy} primary={tyre[`depth_${z}`] == null}
+                    label={tyre[`depth_${z}`] == null ? `Foto ${ZONE3_ES[z].toLowerCase()}` : "Repetir foto"}
+                    onFiles={(f) => coin(z, f)} />
+                </div>
+              ))}
+            </div>
+          )}
+          {method === "card" && reasons.length > 0 && (
             <div className="card retake" role="alert">
               <b>Hay que repetir la foto</b>
               <ul>{reasons.map((r) => <li key={r}>{r}</li>)}</ul>
             </div>
           )}
-          {hasDepth && !manual && (
+          {method === "coin" && hasDepth && !manual && (
+            <div className="card row" style={{ justifyContent: "space-between" }} data-testid="coin-summary">
+              <span style={{ flex: "none" }}>Estado del neumático</span>
+              <span style={{ flex: "none" }}><TrafficLight light={tyre.light} /></span>
+            </div>
+          )}
+          {method === "card" && hasDepth && !manual && (
             <div className="card" data-testid="tread-result">
               <div className="row" style={{ justifyContent: "space-between" }}>
                 <b>Profundidad</b><span style={{ flex: "none" }}><TrafficLight light={tyre.light} /></span>
@@ -112,7 +150,7 @@ export function TyreStep({ inspectionId, position, initialStage = "sidewall" }: 
                   </div>
                 ))}
               </div>
-              <p className="muted" style={{ margin: 0 }}>{tyre.source_depth === "manual" ? "Introducido a mano" : "Medido con la tarjeta"}</p>
+              <p className="muted" style={{ margin: 0 }}>{tyre.source_depth === "manual" ? "Introducido a mano" : tyre.l3?.engine === "coin-1eur" ? "Medido con la moneda" : "Medido con la tarjeta"}</p>
             </div>
           )}
           {manual ? (
@@ -124,9 +162,13 @@ export function TyreStep({ inspectionId, position, initialStage = "sidewall" }: 
             </button>
           )}
           <div className="actionbar">
-            <PhotoInput kind="tread" multiple disabled={busy} onFiles={tread} primary={!hasDepth}
-              label={reasons.length || hasDepth ? "Repetir foto" : "Fotos del dibujo"} />
-            {hasDepth && <Link className="btn primary" to={`/m/inspections/${inspectionId}`}>Volver al coche</Link>}
+            {method === "card" && (
+              <PhotoInput kind="tread" multiple disabled={busy} onFiles={tread} primary={!hasDepth}
+                label={reasons.length || hasDepth ? "Repetir foto" : "Fotos del dibujo"} />
+            )}
+            {(hasDepth || method === "coin") && (
+              <Link className={`btn${hasDepth ? " primary" : ""}`} to={`/m/inspections/${inspectionId}`}>Volver al coche</Link>
+            )}
           </div>
         </>
       )}

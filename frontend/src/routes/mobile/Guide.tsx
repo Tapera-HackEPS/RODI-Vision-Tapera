@@ -10,7 +10,7 @@ export function Guide() {
       <section>
         <h2>Antes de empezar</h2>
         <ul>
-          <li>Ten a mano la tarjeta RODI para medir el dibujo. Si no la tienes, puedes escribir las medidas de la galga.</li>
+          <li>Ten a mano una moneda de 1 € (o la tarjeta RODI impresa) para medir el dibujo. Si no, puedes escribir las medidas de la galga.</li>
           <li>Escribe la matrícula y pulsa <b>Empezar recepción</b>. Todo se guarda al momento: si se cierra la página, la recepción aparece en «Seguir con una recepción abierta».</li>
           <li>En la pantalla del coche, el frontal está arriba. Cada rueda es un botón: FL delantera izquierda, FR delantera derecha, RL trasera izquierda, RR trasera derecha.</li>
         </ul>
@@ -27,11 +27,21 @@ export function Guide() {
 
       <section>
         <h2>2. Neumáticos: dibujo</h2>
+        <p>Elige arriba cómo medir: <b>Moneda 1 €</b> o <b>Tarjeta</b>. La app recuerda tu elección.</p>
+        <h3>Con la moneda de 1 €</h3>
         <ol>
-          <li>Apoya la tarjeta RODI de canto contra el dibujo, cruzando toda la banda de rodadura.</li>
+          <li>Mete la moneda de pie en un surco, hasta que toque el fondo (no encima de un testigo de desgaste).</li>
+          <li>Ponte al lado de la rueda y haz la foto de frente a la cara de la moneda, a un palmo. Que se vea entera por encima del caucho.</li>
+          <li>Haz una foto por zona con su botón: <b>interior</b>, <b>centro</b> y <b>exterior</b>. Cada zona muestra su medida.</li>
+        </ol>
+        <h3>Con la tarjeta RODI</h3>
+        <ol>
+          <li>Apoya la tarjeta impresa de canto contra el dibujo, cruzando toda la banda de rodadura.</li>
           <li>Ponte delante de la rueda, con el móvil a la altura del dibujo, a unos 40 cm, con zoom 2×. Se tienen que ver los 4 cuadros negros.</li>
           <li>Haz de 1 a 3 fotos. Verás la profundidad en interior, centro y exterior y el semáforo.</li>
-          <li>Si sale <b>Hay que repetir la foto</b>, lee el motivo (movida, inclinada, tarjeta cortada…) y pulsa <b>Repetir foto</b>. Si no sale, pulsa <b>Introducir a mano</b> y escribe la galga (vale la coma: 2,6).</li>
+        </ol>
+        <ol start={4}>
+          <li>Si hay que repetir, lee el motivo (movida, inclinada, moneda o tarjeta que no se ve…) y pulsa <b>Repetir foto</b>. Si no sale, pulsa <b>Introducir a mano</b> y escribe la galga (vale la coma: 2,6).</li>
         </ol>
         <table className="legend">
           <tbody>

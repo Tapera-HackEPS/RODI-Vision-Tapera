@@ -14,13 +14,15 @@ from rodi_core.contract.v1 import Calibration, Envelope, ImageDiag, L3Result, wr
 from rodi_core.ocr import get_ocr_engine, read_sidewall
 from rodi_core.tread import fallback
 from rodi_core.tread.calibrate import load_calibration
+from rodi_core.tread.coin import measure_tread_coin
 from rodi_core.tread.measure import measure_tread
-from rodi_core.tread.zones import ORIENTATIONS
+from rodi_core.tread.zones import ORIENTATIONS, ZONES
 from rodi_core.tyre.decode import parse_sidewall_text
 
 from rodi_score.io import (
     iter_l1_inputs,
     iter_l2_inputs,
+    coin_zone,
     iter_l3_inputs,
     load_image,
     run_safely,
@@ -52,6 +54,9 @@ def _build_parser() -> argparse.ArgumentParser:
         sp.add_argument("--today", type=_iso_date, default=None)
         if name == "l3":
             sp.add_argument("--orientation", choices=ORIENTATIONS, default="unknown")
+            sp.add_argument("--method", choices=("auto", "card", "coin"), default="auto",
+                            help="auto: coin when every photo is named by zone, else the card")
+            sp.add_argument("--coin-calib", type=Path, default=None)
     return p
 
 
@@ -148,15 +153,15 @@ def _run_l2(
     return 0
 
 
-def _l3_calibration(calib_arg: Path | None):
-    """--calib, else Settings.calib_path (env CALIB_PATH / infra/.env), else identity.
+def _l3_calibration(calib_arg: Path | None, field: str = "calib_path"):
+    """--calib, else Settings.<field> (env CALIB_PATH / COIN_CALIB_PATH, infra/.env), else identity.
     Raises ValueError for a missing or invalid file."""
     path = calib_arg
     if path is None:
         try:
             from rodi_core.config import Settings
 
-            path = Settings().calib_path
+            path = getattr(Settings(), field)
         except Exception as e:  # noqa: BLE001 - unrelated settings must not block scoring
             print(f"warning: settings unreadable ({type(e).__name__}); using identity calibration",
                   file=sys.stderr)
@@ -175,21 +180,55 @@ def _measure_l3(shots: list, calib: Calibration, orientation: str, eid: str) -> 
         )
 
 
-def _run_l3(in_dir: Path, out_dir: Path, calib_arg: Path | None, orientation: str) -> int:
+def _coin_zones(paths: list[Path], method: str) -> list[str] | None:
+    """Zones for the coin method, or None to use the card.
+    auto: every photo named by zone. coin: zone names, else _1.._3 = inner, centre, outer."""
+    named = [coin_zone(p.stem) for p in paths]
+    if all(named):
+        return named if method in ("auto", "coin") else None
+    if method != "coin":
+        return None
+    if len(paths) > len(ZONES):
+        raise ValueError(f"coin method: {len(paths)} unnamed photos, name them by zone (inner/centre/outer)")
+    return list(ZONES[: len(paths)])
+
+
+def _measure_l3_coin(shots: list, zones: list[str], calib: Calibration, eid: str) -> Envelope[L3Result]:
+    try:
+        return measure_tread_coin([(n, img, z) for (n, img), z in zip(shots, zones)], calib, element_id=eid)
+    except Exception as e:  # noqa: BLE001 - the CLI must never crash on bad input
+        diags = [ImageDiag(file=name, used=False, reject_reason="internal_error") for name, _ in shots]
+        return fallback.fallback_envelope(diags, calib, "unknown", [f"internal_error: {type(e).__name__}"], eid, 0)
+
+
+def _coin_failed(shots: list, calib: Calibration, eid: str, reason: str) -> Envelope[L3Result]:
+    diags = [ImageDiag(file=name, used=False, reject_reason="unnamed_zone") for name, _ in shots]
+    return fallback.fallback_envelope(diags, calib, "unknown", [reason], eid, 0)
+
+
+def _run_l3(in_dir: Path, out_dir: Path, calib_arg: Path | None, orientation: str,
+            method: str = "auto", coin_calib_arg: Path | None = None) -> int:
     try:
         calib = _l3_calibration(calib_arg)
+        coin_calib = _l3_calibration(coin_calib_arg, "coin_calib_path")
     except ValueError as e:
         print(f"error: calibration: {e}", file=sys.stderr)
         return 1
     counts: Counter[str] = Counter()
     for eid, paths in iter_l3_inputs(in_dir):
         shots = [(p.name, load_image(p)) for p in paths]  # None -> "unreadable" shot
-        env = run_safely(
-            eid,
-            lambda s=shots, e=eid: _measure_l3(s, calib, orientation, e),
-            level=3,
-            engine="aruco-profile",
-        )
+        try:
+            zones = _coin_zones(paths, method)
+        except ValueError as e:
+            _emit(_coin_failed(shots, coin_calib, eid, str(e)), eid, out_dir, counts)
+            continue
+        if zones is not None:
+            job = (lambda s=shots, z=zones, e=eid: _measure_l3_coin(s, z, coin_calib, e))
+            engine = "coin-1eur"
+        else:
+            job = (lambda s=shots, e=eid: _measure_l3(s, calib, orientation, e))
+            engine = "aruco-profile"
+        env = run_safely(eid, job, level=3, engine=engine)
         _emit(env, eid, out_dir, counts)
     _summary(counts)
     return 0
@@ -227,7 +266,7 @@ def main(argv: list[str] | None = None) -> int:
     today = args.today or date.today()
     try:
         if args.level == "l3":
-            return _run_l3(args.in_dir, args.out_dir, args.calib, args.orientation)
+            return _run_l3(args.in_dir, args.out_dir, args.calib, args.orientation, args.method, args.coin_calib)
         if args.level == "l2":
             return _run_l2(args.in_dir, args.out_dir, today, args.allow_external_ai, args.ocr_engine)
         return _run_l1(args.in_dir, args.out_dir, today)

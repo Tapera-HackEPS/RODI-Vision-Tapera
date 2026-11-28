@@ -18,7 +18,7 @@ def spy(monkeypatch):
     calls = {}
 
     def install(env):
-        def fake(imgs, orientation, element_id):
+        def fake(imgs, orientation, element_id, **kw):
             calls["orientation"] = orientation
             calls["n"] = len(imgs)
             return env
@@ -125,3 +125,32 @@ def test_retake_does_not_store_rejected_envelope(client, insp, jpeg_bytes, spy):
     _post(client, insp, jpeg_bytes)
     t = client.get(f"/api/inspections/{insp}").json()["tyres"][0]
     assert t["l3"]["result"]["depth_mm"]["centre"] == 6.0
+
+
+def test_coin_photo_updates_only_its_zone(client, insp, monkeypatch):
+    import sys
+    from pathlib import Path
+    import cv2
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "core" / "tests"))
+    from coin_synth import coin_scene
+    ok, buf = cv2.imencode(".jpg", coin_scene(3.6), [cv2.IMWRITE_JPEG_QUALITY, 95])
+    client.put(f"/api/inspections/{insp}/tyres/FL", json={"depth_inner": 6.0, "depth_outer": 6.0})
+    r = client.post(f"/api/inspections/{insp}/tyres/FL/tread", files=[("files", ("c.jpg", buf.tobytes(), "image/jpeg"))],
+                    data={"method": "coin", "zones": "centre"})
+    body = r.json()
+    assert r.status_code == 200 and body["status"] == "ok", body
+    t = body["tyre"]
+    assert abs(t["depth_centre"] - 3.6) <= 0.15 and t["depth_inner"] == 6.0 and t["light"] == "PLAN"
+    assert body["l3"]["engine"] == "coin-1eur"
+
+
+def test_coin_needs_one_zone_per_photo(client, insp, jpeg_bytes):
+    r = client.post(f"/api/inspections/{insp}/tyres/FL/tread", files=[("files", ("c.jpg", jpeg_bytes, "image/jpeg"))],
+                    data={"method": "coin"})
+    assert r.status_code == 422 and "zona" in r.json()["detail"]
+
+
+def test_coin_retake_reason_in_spanish(client, insp, jpeg_bytes):
+    r = client.post(f"/api/inspections/{insp}/tyres/FL/tread", files=[("files", ("c.jpg", jpeg_bytes, "image/jpeg"))],
+                    data={"method": "coin", "zones": "inner"}).json()
+    assert r["status"] == "retake" and r["reasons_es"][0].startswith("No se ve la moneda")
