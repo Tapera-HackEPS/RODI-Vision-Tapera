@@ -182,6 +182,39 @@
           ],
           "title": "Orientation",
           "type": "string"
+        },
+        "raw_depth_mm": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "propertyNames": {
+            "enum": [
+              "inner",
+              "centre",
+              "outer"
+            ]
+          },
+          "title": "Raw Depth Mm",
+          "type": "object"
+        },
+        "borrowed_zones": {
+          "items": {
+            "enum": [
+              "inner",
+              "centre",
+              "outer"
+            ],
+            "type": "string"
+          },
+          "title": "Borrowed Zones",
+          "type": "array"
         }
       },
       "required": [

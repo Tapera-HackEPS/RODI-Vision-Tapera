@@ -30,9 +30,12 @@ Build from the repo root. The image runs as a non-root user, needs no network (R
 
 ```
 docker build -f scoring/Dockerfile -t rodi-score .
-mkdir -p in out && chmod 777 out
-docker run --rm --network none -v $PWD/in:/in:ro -v $PWD/out:/out rodi-score l3 --in /in --out /out
+mkdir -p in out
+docker run --rm --network none --user "$(id -u):$(id -g)" \
+  -v $PWD/in:/in:ro -v $PWD/out:/out rodi-score l3 --in /in --out /out
 ```
+
+`--user "$(id -u):$(id -g)"` (preferred) runs the container as you, so the mounted `out` stays writable and the JSON files are owned by you. The alternative is to keep the image's default user and open the directory with `chmod 777 out`. An unwritable `--out` is a broken environment: the CLI checks it before reading any input and exits 1 with `error: output directory not writable: …`.
 
 `scoring/docker-smoke.sh` builds the image and runs `l1` on `scoring/tests/fixtures/cli/` with `--network none`. The image has not been built on the dev Mac (no Docker there), so run the script on the VPS or Docker Desktop first. `ALLOW_EXTERNAL_AI` stays `false`; pass `-e GEMINI_API_KEY=...` and `--allow-external-ai` to `l2` only if you accept that.
 
@@ -98,7 +101,7 @@ External AI is **off by default**, so no data leaves the machine. Passing `--all
 
 ## Level 3: tread depth (side profile + ArUco card)
 
-Capture protocol: hold the printed card (`assets/aruco_card/`) in the tyre's cross-section plane and photograph along the tread from about 35–40 cm on 2× zoom, taking 1–3 shots per tyre.
+Capture protocol: hold the printed card (`assets/aruco_card/`) in the tyre's cross-section plane and photograph along the tread from about 35–40 cm on 2× zoom. **Take 3 shots per tyre.** 1 or 2 shots work, but 2-shot fusion cannot reject an outlier: with two readings the median is their mean, so a bad reading is never dropped and pulls the result halfway. With 3 shots, a reading more than 0.5 mm from the median is dropped.
 
 Input layout. Each layout below is one element, which is one tyre. **Prefer folders.**
 
@@ -117,8 +120,9 @@ uv run rodi-score l3 --in samples/l3 --out out/l3 --orientation inner_left
   - `tread_clipped` (the tread runs past the card's edge)
   - `no_grooves_found` (no notch of 0.8 mm or more, so the tyre is worn out or there is no tread in view: never reported as OK)
   - `implausible_profile` (not 2–6 grooves)
-- Across shots: the per-zone median, ignoring readings more than 0.5 mm from it. Depths are calibrated and then rounded to 0.1 mm. `min_mm` gives the `traffic_light`: below 1.6 ILLEGAL, below 3 REPLACE, below 4 PLAN, otherwise OK.
-- Status is `ok` when all 3 zones are measured and `partial` when 1–2 are. It is `failed` when none are, and then all depths are `null` and `engine` is `"fallback"`, meaning retake or enter by hand.
+- Across shots: the per-zone median, ignoring readings more than 0.5 mm from it. Depths are calibrated and then rounded to 0.1 mm for `depth_mm` and `min_mm`. The `traffic_light` comes from the **unrounded** calibrated minimum (so 2.96 mm is REPLACE even though it shows as 3.0): below 1.6 ILLEGAL, below 3 REPLACE, below 4 PLAN, otherwise OK.
+- `borrowed_zones`: a third of the tread with no detected groove takes the depth of the nearest groove, with the warning `no groove in the <zone> third; nearest groove used`. Grooves shallower than 0.8 mm are not detected, so an empty third may be worn out. If a zone is borrowed in every kept shot it is listed in `borrowed_zones`; its value stays in `depth_mm` (it is still graded) but it is left out of `min_mm` and the light, its confidence is halved, the light is **capped at PLAN** (never OK), and the warning `<zone> third: no groove detected — check by hand, possible wear below 0.8 mm` is added.
+- Status is `ok` when all 3 zones are measured and `partial` when 1–2 are. It is `failed` when none are, and then all depths are `null` and `engine` is `"fallback"`, meaning retake or enter by hand. This includes a tyre where no shot shows the card (`card_not_found`): it is `failed`, never `partial`. An internal error while measuring gives the same `failed` fallback with the warning `internal_error: <ErrorClass>`.
 - `raw_depth_mm` holds the fused depths before calibration (2 decimals) and is what `eval_l3 --fit` fits on.
 
 ```json
@@ -139,7 +143,8 @@ uv run rodi-score l3 --in samples/l3 --out out/l3 --orientation inner_left
     ],
     "calibration": {"id": "identity", "a": 1.0, "b": 0.0},
     "orientation": "inner_left",
-    "raw_depth_mm": {"inner": 2.42, "centre": 4.6, "outer": 7.12}
+    "raw_depth_mm": {"inner": 2.42, "centre": 4.6, "outer": 7.12},
+    "borrowed_zones": []
   },
   "confidence": 0.854, "warnings": ["tyreB_3.jpg: retake (unreadable)"],
   "engine": "aruco-profile", "processing_ms": 129
@@ -156,7 +161,7 @@ Depths are corrected as `a·raw + b` (clamped at 0). The calibration is looked u
 2. the `CALIB_PATH` setting (environment or `infra/.env`)
 3. the identity (`a = 1, b = 0`)
 
-The file is `{"id": "…", "a": 1.0, "b": 0.0}`. A missing or invalid file stops the run with exit code 1. Calibration files fitted on RODI data match `calibration*.json`, which is gitignored, so keep them out of commits.
+The file is `{"id": "…", "a": 1.0, "b": 0.0}`, with `a` in [0.8, 1.25] and `|b| ≤ 1.0` mm. A missing or invalid file stops the run with exit code 1. Calibration files fitted on RODI data match `calibration*.json`, which is gitignored, so keep them out of commits.
 
 ### `eval_l3`: accuracy against a depth gauge
 
@@ -165,7 +170,7 @@ uv run python -m rodi_score.eval_l3 --pred out/l3 --gauge gauge.csv
 uv run python -m rodi_score.eval_l3 --pred out/l3 --gauge gauge.csv --fit --out calibration.json
 ```
 
-`gauge.csv` has the columns `element_id,zone,gauge_mm`, where zone is `inner`, `centre` or `outer`. The tool prints MAE, bias (mean of pred − gauge), max |error|, % within 0.5 mm, % within 1.0 mm and n, overall and per zone. A gauge row whose prediction is `null` or absent counts under `missing` (coverage) and is left out of the MAE.
+`gauge.csv` has the columns `element_id,zone,gauge_mm`, where zone is `inner`, `centre` or `outer`. The tool prints MAE, bias (mean of pred − gauge), max |error|, % within 0.5 mm, % within 1.0 mm and n, overall and per zone. A gauge row whose prediction is `null` or absent counts under `missing` (coverage) and is left out of the MAE. Zones in `borrowed_zones` count in the MAE (that is what gets graded) but are left out of `--fit`, because their value is a neighbouring groove.
 
 `--fit` refits on `raw_depth_mm`. By default it fits only the offset `b` (with `a = 1`). It fits `a` and `b` together only when all of these hold:
 - there are at least 8 points
@@ -173,7 +178,7 @@ uv run python -m rodi_score.eval_l3 --pred out/l3 --gauge gauge.csv --fit --out 
 - the fitted `a` is within [0.8, 1.25]
 - its leave-one-out MAE beats the offset-only fit
 
-This is a safety rule. A slope fitted over a narrow range is noise, and it could turn a worn tyre into "OK". The `id` names the model used (`fit-offset-nN` or `fit-affine-nN`). The tool writes `{id, a, b}` and prints the leave-one-out MAE before (identity) and after (the returned model). `--calib` rejects a file whose `a` is outside [0.8, 1.25]. Then run `l3` again with `--calib calibration.json`.
+This is a safety rule. A slope fitted over a narrow range is noise, and it could turn a worn tyre into "OK". The `id` names the model used (`fit-offset-nN` or `fit-affine-nN`). The tool writes `{id, a, b}` and prints the leave-one-out MAE before (identity) and after (the returned model). If the fitted offset has `|b| > 1.0` mm the tool refuses to write a calibration and exits 1 with `calibration offset out of bounds — check gauge data` (it never clamps). `--calib` rejects a file whose `a` is outside [0.8, 1.25] or whose `|b|` is above 1.0. Then run `l3` again with `--calib calibration.json`.
 
 ```
 L3 accuracy (pred - gauge, mm)
