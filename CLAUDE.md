@@ -28,7 +28,7 @@ core/rodi_core/     shared Python package: contract/, tyre/ (L1), ocr/ (L2), tre
 api/app/            FastAPI app using rodi_core
 scoring/rodi_score/ graded CLI `rodi-score l1|l2|l3 --in DIR --out DIR` + eval_l3.py
 frontend/           React app (DeviceRouter, mobile routes, dashboard routes)
-infra/              docker-compose, nginx, tunnel
+infra/              docker-compose, Caddyfile, tunnel and deploy scripts
 assets/aruco_card/  printable card
 ```
 
