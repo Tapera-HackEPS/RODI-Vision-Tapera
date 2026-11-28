@@ -35,6 +35,9 @@ export function CarDiagram({ highlights, counts, onZoneTap, labels = {}, selecte
         el.removeAttribute("tabindex");
         el.setAttribute("aria-label", n ? `${labels[z] ?? z}: ${n}` : labels[z] ?? z);
       }
+      // Native hover tooltip with the zone name (and count on the heat-map).
+      const tip = el.querySelector("title") ?? el.appendChild(document.createElementNS("http://www.w3.org/2000/svg", "title"));
+      tip.textContent = counts ? `${labels[z] ?? z}: ${n} ${n === 1 ? "daño" : "daños"}` : labels[z] ?? z;
     });
   }, [highlights, counts, onZoneTap, labels, selected]);
 
