@@ -174,6 +174,50 @@ def test_sharpened_default_still_passes(H):
     assert check_quality(img, detect_card(img)) == []
 
 
+def _rescale(img, f):
+    return cv2.resize(img, None, fx=f, fy=f, interpolation=cv2.INTER_CUBIC if f > 1 else cv2.INTER_AREA)
+
+
+@pytest.mark.parametrize("H", [None, H_TILT], ids=["flat", "tilted"])
+@pytest.mark.parametrize("f", [3, 4])
+def test_upscaled_sharp_scene_passes(H, f):
+    # upscaling adds no blur in mm: a 12-48 MP phone shot has 300-600 px markers
+    img, _ = render_scene([6, 5, 4], [100, 150, 200], H=H)
+    img = _rescale(img, f)
+    pose = detect_card(img)
+    assert pose is not None
+    assert check_quality(img, pose) == []
+
+
+@pytest.mark.parametrize("H", [None, H_TILT], ids=["flat", "tilted"])
+@pytest.mark.parametrize("f", [1, 3])
+def test_blur_5_unsharp_flagged_at_any_scale(H, f):
+    img, _ = render_scene([6, 5, 4], [100, 150, 200], H=H, blur=5.0)
+    img = _rescale(_unsharp(img), f) if f != 1 else _unsharp(img)
+    assert "blurry" in check_quality(img, detect_card(img))
+
+
+@pytest.mark.parametrize("H,side", [(None, 150), (H_TILT, 96)], ids=["flat", "tilted"])
+def test_small_markers_65px_pass(H, side):
+    img, _ = render_scene([6, 5, 4], [100, 150, 200], H=H)
+    img = _rescale(img, 65 / side)
+    pose = detect_card(img)
+    assert pose is not None and 60 <= pose.min_marker_px <= 70
+    assert check_quality(img, pose) == []
+
+
+def test_reprojection_gate_is_scale_aware():
+    img, _ = render_scene([6, 5, 4], [100, 150, 200])
+    pose = detect_card(img)
+    # 2 px at 150 px markers = 0.4 mm -> rejected; the same 2 px at 600 px markers = 0.1 mm -> fine
+    big = _rescale(img, 4)
+    pose4 = detect_card(big)
+    ok = CardPose(pose4.H_img_to_mm, 2.0, pose4.min_marker_px, pose4.tilt_deg, pose4.n_markers, pose4.marker_corners_px)
+    assert "reprojection_error" not in check_quality(big, ok)
+    bad = CardPose(pose.H_img_to_mm, 2.0, pose.min_marker_px, pose.tilt_deg, pose.n_markers, pose.marker_corners_px)
+    assert "reprojection_error" in check_quality(img, bad)
+
+
 # --- profile / grooves -------------------------------------------------------
 
 
