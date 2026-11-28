@@ -40,3 +40,11 @@ def test_serialises_alias():
 def test_decode_with_noise_groups():
     e = parse_sidewall_text("225/45 ZR17 (94W) DOT EX2J 3423 MAX PRESS 2.5 BAR 2023", T)
     assert e.status == "ok" and e.result.dot.week == 34 and e.result.size.load_index == 94
+
+
+def test_size_without_load_index_is_partial_even_with_dot():
+    from datetime import date as _d
+    from rodi_core.tyre.decode import parse_sidewall_text as _p
+    e = _p("205/55 R16 DOT XX 3423", _d(2026, 11, 28))
+    assert e.status == "partial" and e.result.size.normalized == "205/55 R16"
+    assert "no load index or speed rating" in e.warnings

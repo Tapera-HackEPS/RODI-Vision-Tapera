@@ -34,7 +34,8 @@ class RapidEngine:
         self._ocr = RapidOCR()
 
     def read(self, img: np.ndarray) -> list[OcrToken]:
-        res, _ = self._ocr(img)
+        # Lower box threshold: embossed black-on-black text gives weak detection maps.
+        res, _ = self._ocr(img, box_thresh=0.3)
         tokens: list[OcrToken] = []
         for line in res or []:
             text, conf = line[1], line[2]

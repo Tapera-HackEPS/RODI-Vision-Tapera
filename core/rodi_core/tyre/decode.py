@@ -32,6 +32,8 @@ def parse_sidewall_text(text: str, today: date) -> Envelope[L1Result]:
     size = parse_size(text)
     if size is None:
         warnings.append("no valid tyre size found")
+    elif size.load_index is None:
+        warnings.append("no load index or speed rating")
     dot, dot_warnings = decode_dot(text, today)
     warnings.extend(dot_warnings)
     dot_ok = dot is not None and dot.year is not None
@@ -42,6 +44,8 @@ def parse_sidewall_text(text: str, today: date) -> Envelope[L1Result]:
 
     found = (size is not None) + dot_ok
     status = ("failed", "partial", "ok")[found]
+    if status == "ok" and size.load_index is None:
+        status = "partial"
     confidence = (0.0, 0.5, 1.0)[found]
     if status == "ok":
         warnings = []

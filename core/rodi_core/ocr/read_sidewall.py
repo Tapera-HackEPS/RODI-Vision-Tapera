@@ -71,7 +71,21 @@ def _size_matches(tokens: list[OcrToken]) -> dict[str, tuple[float, SizeInfo, st
             size = parse_size(text)
             if size is not None and size.normalized and size.normalized not in found:
                 found[size.normalized] = (_mean(w), size, text)
-    return found
+    # A size without load index inside a full one from the same tokens is the same reading.
+    return {k: v for k, v in found.items() if not any(o.startswith(k + " ") for o in found)}
+
+
+def _fold_partial_sizes(votes: dict[str, _Vote]) -> dict[str, _Vote]:
+    """Votes for "205/55 R16" count for "205/55 R16 91V" when a variant read the full size."""
+    out = dict(votes)
+    for key in list(out):
+        full = [k for k in out if k.startswith(key + " ")]
+        if full:
+            target = max(full, key=lambda k: out[k].score)
+            out[target].confs += out[key].confs
+            out[target].engines += out[key].engines
+            del out[key]
+    return out
 
 
 def _dot_matches(tokens: list[OcrToken], today: date) -> dict[str, tuple[float, DotInfo, str]]:
@@ -139,7 +153,7 @@ def read_sidewall(
                         dot = full_dot  # keeps the plant code that sits outside the window
                     dot_votes.setdefault(key, _Vote()).add(conf, eng.name, dot, text)
 
-    best_size, best_dot = _best(size_votes), _best(dot_votes)
+    best_size, best_dot = _best(_fold_partial_sizes(size_votes)), _best(dot_votes)
     ocr_text = "\n".join(all_text)
     ocr_block = OcrBlock(raw_text=ocr_text, tokens=list(pooled.values()))
 
@@ -163,9 +177,11 @@ def read_sidewall(
         warnings.append("no DOT date code found")
     if best_size is None:
         warnings.append("no valid tyre size found")
+    elif size.load_index is None:
+        warnings.append("no load index or speed rating")
 
     found = len(field_conf)
-    status = "ok" if found == 2 else "partial"
+    status = "ok" if found == 2 and size.load_index is not None else "partial"
     if status == "ok":
         warnings = []
     return Envelope[L2Result](

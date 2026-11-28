@@ -62,8 +62,27 @@ def test_no_provider_no_text_failed():
 
 def test_preprocess_variants():
     v = preprocess_variants(np.full((20, 30, 3), 100, np.uint8))
-    assert len(v) == 6 and all(x.shape == (20, 30, 3) for x in v)
+    assert len(v) == 8 and all(x.shape == (20, 30, 3) for x in v)
     assert preprocess_variants(np.zeros((8, 8), np.uint8))[0].ndim == 3
+
+
+def ribbed_sidewall(text: str = "205/55R16") -> np.ndarray:
+    """Black-on-black sidewall: fine vertical ribs, raised letters that are smooth (no ribs)."""
+    h, w = 380, 1400
+    x = np.arange(w)
+    ribs = np.where((x // 4) % 2 == 0, 45, 75).astype(np.uint8)
+    img = np.tile(ribs, (h, 1))
+    mask = np.zeros((h, w), np.uint8)
+    cv2.putText(mask, text, (60, 250), cv2.FONT_HERSHEY_DUPLEX, 5.0, 255, 22, cv2.LINE_AA)
+    img[mask > 127] = 58  # same mean brightness as the ribs: only the texture differs
+    return cv2.cvtColor(img, cv2.COLOR_GRAY2BGR)
+
+
+def test_texture_variant_turns_smooth_raised_letters_dark():
+    img = np.tile(np.where((np.arange(400) // 4) % 2 == 0, 45, 75).astype(np.uint8), (200, 1))
+    img[70:130, 140:260] = 60  # smooth block, same mean as the ribs
+    tex = cv2.cvtColor(preprocess_variants(cv2.cvtColor(img, cv2.COLOR_GRAY2BGR))[3], cv2.COLOR_BGR2GRAY)
+    assert tex[85:115, 160:240].mean() + 60 < tex[20:50, 20:380].mean()
 
 
 def test_paddle_falls_back_to_rapid(monkeypatch, capsys):
@@ -121,3 +140,21 @@ def test_reversed_junk_does_not_outvote_clean_variants():
     eng = TokFake([[("205/55 R16 91V", 0.9)], [("16R 55/502", 0.99)], [("205/55 R16 91V", 0.9)]])
     e = read_sidewall([IMG], [eng], None, T)
     assert e.result.size.normalized == "205/55 R16 91V"
+
+
+@pytest.mark.slow
+def test_real_engine_reads_ribbed_black_on_black_sidewall():
+    env = read_sidewall([ribbed_sidewall()], [get_ocr_engine("rapid")], None, T)
+    assert env.result.size is not None and env.result.size.normalized == "205/55 R16"
+
+
+def test_partial_size_votes_join_the_matching_full_size():
+    eng = TokFake([[("205/55R16", 0.9)], [("205/55 R16 91V", 0.8)]])
+    e = read_sidewall([IMG], [eng], None, T)
+    assert e.result.size.normalized == "205/55 R16 91V"
+
+
+def test_size_without_load_index_is_kept_with_a_warning():
+    e = read_sidewall([IMG], [TokFake([[("205/55R16", 0.95)]])], None, T)
+    assert e.status == "partial" and e.result.size.normalized == "205/55 R16"
+    assert "no load index or speed rating" in e.warnings

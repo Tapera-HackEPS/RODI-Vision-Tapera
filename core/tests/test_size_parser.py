@@ -65,3 +65,19 @@ def test_normalize_keeps_construction_and_speed():
 
 def test_is_plausible():
     assert is_plausible(parse_size("205/55 R16 91V"))
+
+
+@pytest.mark.parametrize("text", ["205/55R16", "205/55 R16", "205155R16", "MICHELIN 205/55R16 TUBELESS"])
+def test_size_without_service_description_is_partial(text):
+    # The load index and speed rating are often printed away from the size, out of the photo.
+    s = parse_size(text)
+    assert (s.width_mm, s.aspect_ratio_pct, s.rim_diameter_in, s.load_index, s.speed_rating) == (205, 55, 16, None, None)
+    assert s.normalized == "205/55 R16"
+
+
+def test_full_size_with_slash_read_as_one():
+    assert parse_size("205155R16 91V").normalized == "205/55 R16 91V"
+
+
+def test_partial_size_still_checks_plausibility():
+    assert parse_size("203/55R16") is None and parse_size("205/57R16") is None
