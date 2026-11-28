@@ -99,3 +99,22 @@ test("method switch is remembered", async () => {
   expect(localStorage.getItem("rodi.treadMethod")).toBe("card");
   expect(screen.getByTestId("photo-input-tread")).toBeInTheDocument();
 });
+
+test("each coin zone offers live camera and photo upload", async () => {
+  localStorage.setItem("rodi.treadMethod", "coin");
+  mockFetch({ "GET /inspections/i1": () => inspection() });
+  renderStep("tread");
+  const slot = await screen.findByTestId("coin-inner");
+  expect(within(slot).getByRole("button", { name: /cámara en directo/i })).toBeVisible();
+  expect(within(slot).getByRole("button", { name: /subir foto/i })).toBeVisible();
+  await userEvent.click(within(slot).getByRole("button", { name: /cámara en directo/i }));
+  expect(await screen.findByRole("dialog", { name: /interior/i })).toBeVisible();
+});
+
+test("sidewall offers live camera and photo upload", async () => {
+  mockFetch({ "GET /inspections/i1": () => inspection() });
+  renderStep("sidewall");
+  await userEvent.click(await screen.findByRole("button", { name: /cámara en directo/i }));
+  expect(await screen.findByRole("dialog", { name: /flanco/i })).toBeVisible();
+  expect(screen.getByRole("button", { name: /subir foto/i })).toBeInTheDocument();
+});

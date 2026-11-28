@@ -4,6 +4,7 @@ import { api } from "../../api/client";
 import type { Position, Tyre, Zone3 } from "../../api/types";
 import { POSITION_ES, ZONE3_ES, ZONES3, mm } from "../../app/labels";
 import { CaptureGuide } from "../../components/CaptureGuide";
+import { LiveCamera } from "../../components/LiveCamera";
 import { ManualTyreForm } from "../../components/ManualTyreForm";
 import { PhotoInput } from "../../components/PhotoInput";
 import { TrafficLight } from "../../components/TrafficLight";
@@ -23,6 +24,8 @@ export function TyreStep({ inspectionId, position, initialStage = "sidewall" }: 
   const [ocrFailed, setOcrFailed] = useState(false);
   const [reasons, setReasons] = useState<string[]>([]);
   const [method, setMethodState] = useState<Method>(() => (localStorage.getItem(METHOD_KEY) === "card" ? "card" : "coin"));
+  const [liveZone, setLiveZone] = useState<Zone3 | null>(null);
+  const [liveSidewall, setLiveSidewall] = useState(false);
   const [zoneReasons, setZoneReasons] = useState<Partial<Record<Zone3, string[]>>>({});
   const setMethod = (m: Method) => { localStorage.setItem(METHOD_KEY, m); setMethodState(m); setReasons([]); setZoneReasons({}); };
 
@@ -73,6 +76,10 @@ export function TyreStep({ inspectionId, position, initialStage = "sidewall" }: 
       {stage === "sidewall" && (
         <>
           <CaptureGuide kind="sidewall" />
+          {liveSidewall && (
+            <LiveCamera title="Flanco" guide="sidewall" onClose={() => setLiveSidewall(false)}
+              onCapture={(f) => { setLiveSidewall(false); void sidewall([f]); }} />
+          )}
           {ocrFailed && <p className="error">No se ha podido leer el flanco. Escribe la medida o repite la foto.</p>}
           {tyre.size_normalized && !manual && (
             <div className="card">
@@ -92,8 +99,11 @@ export function TyreStep({ inspectionId, position, initialStage = "sidewall" }: 
             </button>
           )}
           <div className="actionbar">
-            <PhotoInput kind="sidewall" label={tyre.size_normalized ? "Repetir foto del flanco" : "Foto del flanco"}
-              onFiles={sidewall} disabled={busy} primary={!tyre.size_normalized} />
+            <button type="button" className={`wide${tyre.size_normalized ? "" : " primary"}`} disabled={busy}
+              onClick={() => setLiveSidewall(true)}>
+              {!tyre.size_normalized ? "Cámara en directo" : !tyre.dot_code ? "Foto del DOT" : "Repetir"}
+            </button>
+            <PhotoInput kind="sidewall" label="Subir foto" onFiles={sidewall} disabled={busy} primary={false} capture={false} />
             {tyre.size_normalized && <button className="primary" onClick={() => go("tread")}>Siguiente: dibujo</button>}
           </div>
         </>
@@ -108,6 +118,10 @@ export function TyreStep({ inspectionId, position, initialStage = "sidewall" }: 
             ))}
           </div>
           <CaptureGuide kind={method === "coin" ? "coin" : "tread"} />
+          {liveZone && (
+            <LiveCamera title={ZONE3_ES[liveZone]} onClose={() => setLiveZone(null)}
+              onCapture={(f) => { const z = liveZone; setLiveZone(null); void coin(z, [f]); }} />
+          )}
           {method === "coin" && (
             <div className="coin-slots">
               {ZONES3.map((z) => (
@@ -117,9 +131,12 @@ export function TyreStep({ inspectionId, position, initialStage = "sidewall" }: 
                     <strong style={{ flex: "none" }}>{mm(tyre[`depth_${z}`])}</strong>
                   </div>
                   {(zoneReasons[z] ?? []).map((r) => <p key={r} className="retake-line">{r}</p>)}
-                  <PhotoInput kind={`coin-${z}`} disabled={busy} primary={tyre[`depth_${z}`] == null}
-                    label={tyre[`depth_${z}`] == null ? `Foto ${ZONE3_ES[z].toLowerCase()}` : "Repetir foto"}
-                    onFiles={(f) => coin(z, f)} />
+                  <button type="button" className={`wide${tyre[`depth_${z}`] == null ? " primary" : ""}`} disabled={busy}
+                    onClick={() => setLiveZone(z)}>
+                    {tyre[`depth_${z}`] == null ? "Cámara en directo" : "Repetir con la cámara en directo"}
+                  </button>
+                  <PhotoInput kind={`coin-${z}`} disabled={busy} primary={false} capture={false}
+                    label="Subir foto" onFiles={(f) => coin(z, f)} />
                 </div>
               ))}
             </div>
