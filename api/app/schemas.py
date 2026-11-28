@@ -69,6 +69,7 @@ def tyre_state(t: Tyre) -> TyreState:
         depth_mm={z: getattr(t, f"depth_{z}") for z in ZONES3},
         age_years=t.age_years,
         size_normalized=t.size_normalized,
+        borrowed_zones=[z for z in t.borrowed_zones.split(",") if z],
     )
 
 

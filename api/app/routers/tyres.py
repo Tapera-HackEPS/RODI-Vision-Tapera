@@ -76,7 +76,7 @@ async def upload_sidewall(inspection_id: str, pos: Position, request: Request,
     env = await run_in_threadpool(sidewall_reader, imgs, date.today())
     env = env.model_copy(update={"element_id": pos})
     t.l2_json = dumps(env)
-    if env.status != "failed" and t.source_size != "manual":
+    if env.status != "failed":
         apply_l1(t, env.result, "auto")
     s.add(t)
     s.commit()
