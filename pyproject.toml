@@ -3,14 +3,15 @@ name = "rodi-vision"
 version = "0.1.0"
 description = "Rodi Vision workspace root"
 requires-python = ">=3.11,<3.12"
-dependencies = ["rodi-core", "rodi-score"]
+dependencies = ["rodi-core", "rodi-score", "rodi-api"]
 
 [tool.uv.sources]
 rodi-core = { workspace = true }
 rodi-score = { workspace = true }
+rodi-api = { workspace = true }
 
 [tool.uv.workspace]
-members = ["core", "scoring"]
+members = ["core", "scoring", "api"]
 
 [tool.uv]
 # Keep uv's cache inside the repo (sandbox-friendly).
@@ -26,6 +27,6 @@ override-dependencies = [
 dev = ["pytest"]
 
 [tool.pytest.ini_options]
-testpaths = ["core/tests", "scoring/tests"]
+testpaths = ["core/tests", "scoring/tests", "api/tests"]
 markers = ["slow: slow tests (model/video processing)"]
 filterwarnings = ["ignore:No ccache found:UserWarning"]

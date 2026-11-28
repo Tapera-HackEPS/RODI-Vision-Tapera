@@ -33,3 +33,6 @@ docs/superpowers
 .uv-cache/
 .uv-python/
 .superpowers/
+
+# Team 360 sample videos and reference reports (local only)
+videos-360/
