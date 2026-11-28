@@ -177,6 +177,51 @@ def test_key_never_in_error_message(monkeypatch):
     assert KEY not in str(ei.value)
     assert KEY not in repr(ei.value)
     assert KEY not in repr(ei.value.__cause__)
+    assert KEY not in repr(ei.value.__context__)
+    assert ei.value.__context__ is None
+
+
+def test_malformed_json_error_has_no_context(monkeypatch):
+    p, _, _ = gemini(monkeypatch, lambda n: FakeResponse("not json"))
+    with pytest.raises(ProviderError) as ei:
+        p.read_sidewall(IMG)
+    assert ei.value.__context__ is None and ei.value.__cause__ is None
+
+
+def test_gemini_httpx_timeout_retried_3_times(monkeypatch):
+    import httpx2
+
+    def b(n):
+        raise httpx2.TimeoutException("read timeout")
+
+    p, client, sleeps = gemini(monkeypatch, b)
+    with pytest.raises(ProviderError):
+        p.read_sidewall(IMG)
+    assert client.models.calls == 3 and len(sleeps) == 2
+
+
+def test_gemini_httpx_connect_error_retried(monkeypatch):
+    import httpx2
+
+    def b(n):
+        raise httpx2.ConnectError("refused")
+
+    p, client, _ = gemini(monkeypatch, b)
+    with pytest.raises(ProviderError):
+        p.read_sidewall(IMG)
+    assert client.models.calls == 3
+
+
+def test_packaged_mock_defaults_load_via_importlib_resources():
+    from importlib import resources
+
+    for name in ("sidewall.json", "damage.json"):
+        txt = resources.files("rodi_core.ai").joinpath("fixtures", name).read_text(encoding="utf-8")
+        assert json.loads(txt)
+    SidewallAI = __import__("rodi_core.ai.schemas", fromlist=["x"]).SidewallAI
+    DamageAI = __import__("rodi_core.ai.schemas", fromlist=["x"]).DamageAI
+    SidewallAI.model_validate(MockProvider().read_sidewall(IMG))
+    DamageAI.model_validate(MockProvider().detect_damage([IMG], []))
 
 
 def test_disk_cache(tmp_path):

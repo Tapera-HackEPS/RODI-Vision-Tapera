@@ -39,8 +39,20 @@ def _make_client(api_key: str) -> Any:
     return genai.Client(api_key=api_key)
 
 
+def _transport_errors() -> tuple[type[BaseException], ...]:
+    """Network-level errors google-genai can raise (it uses httpx2, or httpx when installed)."""
+    errs: list[type[BaseException]] = [TimeoutError, ConnectionError]
+    for name in ("httpx2", "httpx"):
+        try:
+            mod = __import__(name)
+        except ImportError:
+            continue
+        errs.append(mod.TransportError)  # parent of TimeoutException, ConnectError, ReadError...
+    return tuple(errs)
+
+
 def _retryable(exc: BaseException) -> bool:
-    if isinstance(exc, TimeoutError):
+    if isinstance(exc, _transport_errors()):
         return True
     code = getattr(exc, "code", None)
     return isinstance(code, int) and (code == 429 or 500 <= code < 600)
@@ -79,10 +91,14 @@ class GeminiProvider:
         except ProviderError:
             raise
         except Exception as e:
-            raise ProviderError(self._redact(f"request build failed: {type(e).__name__}", key)) from None
+            build_err = f"request build failed: {type(e).__name__}"
+        else:
+            build_err = None
+        if build_err is not None:
+            raise ProviderError(self._redact(build_err, key))
         contents = [prompt + extra, *parts]
 
-        last: BaseException | None = None
+        failure: str | None = None
         for attempt in range(MAX_RETRIES + 1):
             try:
                 if self._client is None:
@@ -94,18 +110,18 @@ class GeminiProvider:
             except ProviderError:
                 raise
             except Exception as e:
-                last = e
+                failure = self._redact(f"{type(e).__name__}: {e}", key)
                 if not _retryable(e) or attempt == MAX_RETRIES:
                     break
                 self._sleep(BACKOFF_BASE_S * (2**attempt))
-        detail = self._redact(f"{type(last).__name__}: {last}", key)
-        raise ProviderError(f"Gemini request failed: {detail}") from None
+        raise ProviderError(f"Gemini request failed: {failure}")
 
     def _validate(self, text: str | None, schema: type[BaseModel], key: str) -> dict:
         try:
             return schema.model_validate_json(text or "").model_dump()
         except ValidationError:
-            raise ProviderError("Gemini returned invalid JSON for the expected schema") from None
+            pass
+        raise ProviderError("Gemini returned invalid JSON for the expected schema")
 
     def read_sidewall(self, img: bytes) -> dict:
         return self._call(SIDEWALL_PROMPT, [img], SidewallAI)

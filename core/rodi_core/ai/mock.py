@@ -1,13 +1,13 @@
 from __future__ import annotations
 
 import json
-from pathlib import Path
-
-_FIXTURES = Path(__file__).resolve().parents[2] / "tests" / "fixtures" / "mock_ai"
+from importlib import resources
 
 
 def _load(name: str) -> dict:
-    return json.loads((_FIXTURES / name).read_text(encoding="utf-8"))
+    # Packaged inside rodi_core so wheels and Docker images ship the defaults.
+    res = resources.files("rodi_core.ai").joinpath("fixtures", name)
+    return json.loads(res.read_text(encoding="utf-8"))
 
 
 class MockProvider:
