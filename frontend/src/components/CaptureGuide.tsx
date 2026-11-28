@@ -1,0 +1,20 @@
+const STEPS = {
+  sidewall: [
+    "Gira la rueda hasta ver la medida (ej. 205/55 R16) y la fecha DOT.",
+    "Encuadra solo ese trozo del flanco, a un palmo de distancia.",
+    "Evita reflejos: si hay sol directo, haz sombra con el cuerpo.",
+  ],
+  tread: [
+    "Apoya la tarjeta RODI de canto contra el dibujo, cruzando toda la banda.",
+    "Ponte delante de la rueda, con el móvil a la altura del dibujo, a unos 40 cm.",
+    "Usa el zoom 2× y que se vean los 4 cuadros negros. Puedes hacer hasta 3 fotos.",
+  ],
+} as const;
+
+export function CaptureGuide({ kind }: { kind: keyof typeof STEPS }) {
+  return (
+    <ol className="guide">
+      {STEPS[kind].map((s) => <li key={s}>{s}</li>)}
+    </ol>
+  );
+}

@@ -37,3 +37,4 @@ docs/superpowers
 # Team 360 sample videos and reference reports (local only)
 videos-360/
 .npm-cache/
+*.tsbuildinfo

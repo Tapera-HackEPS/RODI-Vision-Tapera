@@ -45,3 +45,29 @@ label { display: block; font-weight: 600; font-size: .9rem; margin: 12px 0 4px; 
 .spinner { width: 20px; height: 20px; border: 3px solid var(--line); border-top-color: var(--asphalt); border-radius: 50%; animation: spin .8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 3s; } }
+.guide { margin: 0; padding: 12px 12px 12px 32px; background: #fff; border: 1px solid var(--line); border-radius: var(--r); color: var(--steel); }
+.guide li + li { margin-top: 4px; }
+.tabs { display: flex; background: #e9ecef; border-radius: 12px; padding: 4px; gap: 4px; }
+.tab { flex: 1; border: 0; background: transparent; min-height: 44px; }
+.tab.on { background: #fff; box-shadow: 0 1px 2px rgba(27, 31, 36, .15); }
+.retake { border-color: var(--REPLACE); background: #fff6ef; } .retake ul { margin: 6px 0 0; padding-left: 20px; }
+.depths { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 10px 0; text-align: center; }
+.depths > div { display: flex; flex-direction: column; } .depths strong { font-size: 1.35rem; }
+.plate { font-size: 2rem; letter-spacing: .06em; font-variant-numeric: tabular-nums; }
+.plate-input { font-size: 1.5rem; letter-spacing: .08em; text-align: center; font-weight: 700; }
+.listlink { display: flex; align-items: center; justify-content: space-between; text-decoration: none; min-height: 64px; }
+.listlink > span:last-child { font-size: 1.6rem; color: var(--steel); }
+/* Signature: the hub is the car seen from above; the tyres are the buttons. */
+.car-hub { position: relative; display: grid; grid-template-columns: 1fr 1.25fr 1fr; grid-template-rows: 1fr 1fr; gap: 18px 0;
+  padding: 8px 0; min-height: 330px; }
+.car-body { grid-column: 2; grid-row: 1 / span 2; border-radius: 46% 46% 30% 30% / 18% 18% 10% 10%; background: var(--asphalt);
+  margin: 0 6px; display: flex; justify-content: center; padding-top: 14px; color: #8b939d; font-size: .8rem; }
+.hub-tyre { display: flex; flex-direction: column; justify-content: center; gap: 2px; padding: 12px; text-decoration: none;
+  border-radius: 14px; border: 2px solid var(--line); background: #fff; min-height: 120px; }
+.hub-tyre b { font-size: 1.1rem; } .hub-tyre span { font-weight: 600; } .hub-tyre small { color: var(--steel); }
+.hub-tyre.FL { grid-column: 1; grid-row: 1; } .hub-tyre.FR { grid-column: 3; grid-row: 1; text-align: right; }
+.hub-tyre.RL { grid-column: 1; grid-row: 2; } .hub-tyre.RR { grid-column: 3; grid-row: 2; text-align: right; }
+.hub-tyre.todo { border-style: dashed; color: var(--steel); }
+.hub-tyre.half { border-color: var(--asphalt); }
+.hub-tyre.ILLEGAL { border-color: var(--ILLEGAL); background: #fdecee; } .hub-tyre.REPLACE { border-color: var(--REPLACE); background: #fff3e8; }
+.hub-tyre.PLAN { border-color: var(--PLAN); background: #fff9e0; } .hub-tyre.OK { border-color: var(--OK); background: #edf7ee; }

@@ -1,0 +1,45 @@
+import { type FormEvent, useEffect, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import { api } from "../../api/client";
+import type { Inspection } from "../../api/types";
+
+export function Start() {
+  const nav = useNavigate();
+  const [plate, setPlate] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [recent, setRecent] = useState<Inspection[]>([]);
+  useEffect(() => { api.listInspections().then((l) => setRecent(l.filter((i) => i.status === "open").slice(0, 5))).catch(() => {}); }, []);
+
+  async function start(e: FormEvent) {
+    e.preventDefault();
+    try { nav(`/m/inspections/${(await api.createInspection(plate.trim() || null)).id}`); }
+    catch (err) { setError((err as Error).message); }
+  }
+
+  return (
+    <main className="screen stack">
+      <h1>Nueva recepción</h1>
+      <form onSubmit={start} className="stack">
+        <div>
+          <label htmlFor="plate">Matrícula</label>
+          <input id="plate" className="plate-input" value={plate} onChange={(e) => setPlate(e.target.value.toUpperCase())}
+            placeholder="1234 ABC" autoCapitalize="characters" autoComplete="off" maxLength={16} />
+        </div>
+        {error && <p className="error" role="alert">{error}</p>}
+        <button type="submit" className="primary wide">Empezar recepción</button>
+      </form>
+      {recent.length > 0 && (
+        <section className="stack">
+          <h2>Seguir con una recepción abierta</h2>
+          {recent.map((i) => (
+            <Link key={i.id} to={`/m/inspections/${i.id}`} className="card listlink">
+              <span><b>{i.plate || "Sin matrícula"}</b><br />
+                <span className="muted">{new Date(i.created_at).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" })} · {i.tyres.filter((t) => t.light).length}/4 neumáticos</span>
+              </span><span aria-hidden="true">›</span>
+            </Link>
+          ))}
+        </section>
+      )}
+    </main>
+  );
+}
