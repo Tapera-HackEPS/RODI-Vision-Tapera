@@ -94,7 +94,7 @@ label { display: block; font-weight: 600; font-size: .9rem; margin: 12px 0 4px; 
 .kpi.REPLACE { border-left-color: var(--REPLACE); } .kpi.PLAN { border-left-color: var(--PLAN); }
 .kpi-value { font-size: 2.6rem; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
 .kpi-label { font-weight: 600; margin-top: 6px; } .kpi-hint { color: var(--steel); font-size: .85rem; }
-.dash-grid { display: grid; grid-template-columns: 1.3fr 1fr; grid-template-areas: "leads heat" "insp heat"; gap: 16px; align-items: start; }
+.dash-grid { display: grid; grid-template-columns: 1.3fr 1fr; grid-template-areas: "leads heat" "insp heat"; grid-template-rows: auto 1fr; gap: 16px; align-items: start; }
 .leads { grid-area: leads; } .heat { grid-area: heat; } .inspections { grid-area: insp; }
 .dash table { width: 100%; border-collapse: collapse; font-size: .95rem; }
 .dash th { text-align: left; color: var(--steel); font-weight: 600; font-size: .85rem; padding: 6px 8px; border-bottom: 1px solid var(--line); }

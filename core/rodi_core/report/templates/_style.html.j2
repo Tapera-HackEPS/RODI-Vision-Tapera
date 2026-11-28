@@ -25,6 +25,7 @@
   .car-diagram .dmg.pending { fill:#fbeab3; stroke:var(--pending); stroke-width:2; }
   {% for l in ["ILLEGAL","REPLACE","PLAN","OK"] %}.car-diagram .light-{{ l }} { fill:var(--{{ l }}); }{% endfor %}
   .detail { display:grid; grid-template-columns:1fr 1fr 1.2fr; gap:12px; padding:14px 0; border-bottom:1px solid var(--line); break-inside:avoid; }
+  .detail.text-only { grid-template-columns:1fr; padding:10px 0; } .detail.text-only p { margin:4px 0; }
   .detail img, .nophoto { width:100%; aspect-ratio:3/4; object-fit:cover; border-radius:6px; background:#f3f4f6; }
   .nophoto { display:flex; align-items:center; justify-content:center; color:var(--muted); font-size:12px; text-align:center; padding:8px; }
   .num { color:var(--brand); font-weight:700; }
