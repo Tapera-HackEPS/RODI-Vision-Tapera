@@ -28,17 +28,26 @@ def assign_zones(
 
     The span is split into thirds; a zone takes the deepest groove whose
     centre falls in its third (centres outside the span go to the nearest end
-    third). A third without a groove takes the groove nearest to its centre,
+    third). A third without a groove borrows the groove nearest to its centre,
     with a warning. ``unknown`` orientation reports the left third as inner
     and adds ORIENTATION_WARNING.
     """
+    values, _, warnings = _assign_zones_detail(grooves, span, orientation)
+    return values, warnings
+
+
+def _assign_zones_detail(
+    grooves: Sequence[Groove], span: tuple[float, float], orientation: str = "unknown"
+) -> tuple[dict[Zone, float | None], set[Zone], list[str]]:
+    """``assign_zones`` plus the set of zones that borrowed a neighbour's groove."""
     order = zones_left_to_right(orientation)
     out: dict[Zone, float | None] = {z: None for z in ZONES}
+    borrowed: set[Zone] = set()
     warnings: list[str] = [ORIENTATION_WARNING] if orientation == "unknown" else []
     xl, xr = span
     gs = [g for g in grooves if math.isfinite(g.x_center_mm) and math.isfinite(g.depth_mm)]
     if not gs or not (math.isfinite(xl) and math.isfinite(xr)) or xr <= xl:
-        return out, warnings
+        return out, borrowed, warnings
     w = (xr - xl) / 3
     buckets: list[list[Groove]] = [[], [], []]
     for g in gs:
@@ -49,5 +58,6 @@ def assign_zones(
         else:
             mid = xl + (k + 0.5) * w
             out[zone] = min(gs, key=lambda g: abs(g.x_center_mm - mid)).depth_mm
+            borrowed.add(zone)
             warnings.append(f"no groove in the {zone} third; nearest groove used")
-    return out, warnings
+    return out, borrowed, warnings

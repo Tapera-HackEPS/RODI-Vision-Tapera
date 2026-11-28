@@ -21,7 +21,7 @@ uv run rodi-score l3 --in DIR --out DIR [--orientation inner_left|inner_right|un
 - A bad input never crashes the CLI. That element gets `"status": "failed"` (failed fields are `null`, never omitted) and the exit code stays 0.
 - Exit code 1 means the environment is broken: a missing input directory, an unwritable output directory, no OCR engine for `l2`, or a missing or invalid `--calib` file for `l3`.
 - stderr gets a one-line summary: `N elements: ok=…, partial=…, failed=…`.
-- Ids that are unsafe as filenames are sanitised for the filename only. The JSON keeps the original `element_id` and adds a warning.
+- Ids that are unsafe as filenames are sanitised for the filename only. For example, folder `front left #1` is written to `front_left__1.json`. The JSON still has `"element_id": "front left #1"` and adds the warning `element_id sanitised for filename: …`. This works the same for l1, l2 and l3.
 - Every envelope has the same shape: `{schema_version: "1.0", level, element_id, status: ok|partial|failed, result, confidence, warnings, engine, processing_ms}`.
 
 ## Level 1: sidewall text
@@ -88,11 +88,11 @@ External AI is **off by default**, so no data leaves the machine. Passing `--all
 
 Capture protocol: hold the printed card (`assets/aruco_card/`) in the tyre's cross-section plane and photograph along the tread from about 35–40 cm on 2× zoom, taking 1–3 shots per tyre.
 
-Input layout. Each layout below is one element, which is one tyre:
+Input layout. Each layout below is one element, which is one tyre. **Prefer folders.**
 
-- `<id>/`: a subfolder whose images are all shots of tyre `<id>`.
-- `<id>_<N>.<ext>` at the top level: grouped by the prefix before the last `_<digits>` (`t1_1.jpg` and `t1_2.jpg` become `t1`, and `front_left_2.jpg` becomes `front_left`). Shots are ordered by N.
-- An image without `_<N>` at the top level is a single-shot element.
+- `<id>/` (recommended): a subfolder whose images are all shots of tyre `<id>`, for example `front_left/a.jpg` and `front_left/b.jpg`.
+- `<prefix>_<N>.<ext>` at the top level, with N a single digit from 1 to 9, is grouped under `<prefix>` **only when at least 2 files share that prefix**. So `t1_1.jpg`, `t1_2.jpg` and `t1_3.jpg` become element `t1`, ordered by N.
+- Any other top-level image is its own single-shot element, and its id is the full file stem. So `IMG_1234.jpg` and `IMG_1235.jpg` are two elements, `tyre_01.jpg` is `tyre_01`, and a lone `t2_1.jpg` is `t2_1`.
 
 ```
 uv run rodi-score l3 --in samples/l3 --out out/l3 --orientation inner_left
@@ -155,7 +155,13 @@ uv run python -m rodi_score.eval_l3 --pred out/l3 --gauge gauge.csv --fit --out 
 
 `gauge.csv` has the columns `element_id,zone,gauge_mm`, where zone is `inner`, `centre` or `outer`. The tool prints MAE, bias (mean of pred − gauge), max |error|, % within 0.5 mm, % within 1.0 mm and n, overall and per zone. A gauge row whose prediction is `null` or absent counts under `missing` (coverage) and is left out of the MAE.
 
-`--fit` refits on `raw_depth_mm`. Below 8 points it fits only `b` (with `a = 1`); from 8 points up it fits `a` and `b` by least squares. It writes `{id, a, b}` and prints the leave-one-out MAE before (identity) and after. Then run `l3` again with `--calib calibration.json`.
+`--fit` refits on `raw_depth_mm`. By default it fits only the offset `b` (with `a = 1`). It fits `a` and `b` together only when all of these hold:
+- there are at least 8 points
+- the raw depths span at least 3 mm
+- the fitted `a` is within [0.8, 1.25]
+- its leave-one-out MAE beats the offset-only fit
+
+This is a safety rule. A slope fitted over a narrow range is noise, and it could turn a worn tyre into "OK". The `id` names the model used (`fit-offset-nN` or `fit-affine-nN`). The tool writes `{id, a, b}` and prints the leave-one-out MAE before (identity) and after (the returned model). `--calib` rejects a file whose `a` is outside [0.8, 1.25]. Then run `l3` again with `--calib calibration.json`.
 
 ```
 L3 accuracy (pred - gauge, mm)

@@ -192,3 +192,55 @@ def test_load_calibration(tmp_path):
 def test_traffic_light_rejects_non_finite(bad):
     with pytest.raises(ValueError):
         traffic_light(bad)
+
+
+# --- fix round 1: safe calibration bounds (R20) ------------------------------
+
+def test_fit_narrow_range_stays_offset_only():
+    raw = [6.0, 6.1, 6.2, 6.3, 6.4, 6.5, 6.6, 6.7]
+    noise = [0.3, -0.3, 0.2, -0.2, 0.3, -0.3, 0.1, -0.1]
+    gauge = [r - 0.4 + e for r, e in zip(raw, noise)]
+    c, _, _ = fit_calibration(raw, gauge)
+    assert c.a == 1.0 and c.id.startswith("fit-offset")
+    assert traffic_light(apply_calibration(2.0, c)) in ("ILLEGAL", "REPLACE")
+
+
+def test_fit_wide_range_recovers_slope():
+    raw = [1.5, 2.5, 3.5, 4.5, 5.5, 6.5, 7.5, 8.0, 3.0, 6.0]
+    noise = [0.02, -0.02, 0.01, -0.01, 0.02, -0.02, 0.01, -0.01, 0.0, 0.0]
+    gauge = [1.1 * r - 0.3 + e for r, e in zip(raw, noise)]
+    c, before, after = fit_calibration(raw, gauge)
+    assert abs(c.a - 1.1) < 0.02 and c.id.startswith("fit-affine") and after < before
+
+
+def test_fit_all_gauge_equal_is_offset_only():
+    raw = [2, 3, 4, 5, 6, 7, 8, 9]
+    c, _, _ = fit_calibration(raw, [5.0] * 8)
+    assert c.a == 1.0 and c.id == "fit-offset-n8"
+
+
+def test_load_calibration_rejects_out_of_bounds_slope(tmp_path):
+    p = tmp_path / "c.json"
+    p.write_text('{"id": "bad", "a": 0.095, "b": 5.745}')
+    with pytest.raises(ValueError, match="invalid calibration"):
+        load_calibration(p)
+    p.write_text('{"id": "bad", "a": 1.3, "b": 0}')
+    with pytest.raises(ValueError, match="invalid calibration"):
+        load_calibration(p)
+
+
+# --- fix round 1: borrowed zones at half confidence (R19) --------------------
+
+def test_borrowed_zone_gets_half_confidence():
+    img = render_scene([6.0, 4.0], [100, 200])[0]  # nothing in the centre third
+    e = measure_tread([("a.jpg", img)], Calibration(), orientation="inner_left")
+    c = e.result.per_zone_confidence
+    assert e.status == "ok" and abs(c["centre"] - c["inner"] / 2) < 1e-3
+    assert any("centre" in w for w in e.warnings)
+
+
+def test_assign_zones_detail_reports_borrowed():
+    from rodi_core.tread.zones import _assign_zones_detail
+
+    vals, borrowed, _ = _assign_zones_detail([Groove(100, 8, 6.0), Groove(200, 8, 4.0)], SPAN, "inner_left")
+    assert borrowed == {"centre"} and vals["inner"] == 6.0 and vals["outer"] == 4.0

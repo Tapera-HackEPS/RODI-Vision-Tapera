@@ -14,9 +14,9 @@ Confidence per zone (brief):
 with n = kept readings. ``quality`` is the mean over kept readings of the
 shot quality ``1 - min(1, reproj_mm/0.3) * 0.5`` (reproj_mm = pose RMS in
 card mm; 0.3 mm is the gate limit), applied uniformly so one shot is never
-rated above two equally good ones; a reading taken from the nearest groove
-because its third had none counts at half quality. A single shot therefore
-scores at most 0.4 + 0.3 + 0.1 = 0.8.
+rated above two equally good ones. A single shot therefore scores at most
+0.4 + 0.3 + 0.1 = 0.8. If every kept reading of a zone was borrowed from the
+nearest groove (its third had none), the zone's confidence is halved (R19).
 """
 
 from __future__ import annotations
@@ -38,7 +38,7 @@ from rodi_core.tread.grooves import find_grooves
 from rodi_core.tread.quality import MAX_REPROJ_MM, check_quality, mm_per_px
 from rodi_core.tread.rectify import detect_card, rectify
 from rodi_core.tread.silhouette import RULER_CLEAR_X_MM, extract_profile
-from rodi_core.tread.zones import ZONES, assign_zones, zones_left_to_right
+from rodi_core.tread.zones import ZONES, _assign_zones_detail, zones_left_to_right
 
 ENGINE = "aruco-profile"
 PX_PER_MM = 20
@@ -46,7 +46,7 @@ OUTLIER_MM = 0.5
 SPREAD_SCALE_MM = 0.5
 MIN_GROOVES, MAX_GROOVES = 2, 6
 EDGE_BAND_MM = 0.5  # rubber within this of the ROI's usable edges = clipped tread
-SUBSTITUTE_QUALITY = 0.5
+BORROWED_FACTOR = 0.5  # R19: a zone read only from a neighbour's groove
 
 
 @dataclass
@@ -90,8 +90,7 @@ def _measure_shot(name: str, img: np.ndarray | None, calib: Calibration, orienta
     if reason:
         diag.reject_reason = reason
         return _Shot(diag)
-    raw, warnings = assign_zones(grooves, span, orientation)
-    substituted = {z for z in ZONES if any(f"the {z} third" in w for w in warnings)}
+    raw, substituted, warnings = _assign_zones_detail(grooves, span, orientation)
     diag.used = True
     diag.grooves_mm = [round(apply_calibration(g.depth_mm, calib), 1) for g in grooves]
     reproj_mm = (diag.marker_reproj_px or 0.0) * (diag.mm_per_px or 0.0)
@@ -163,13 +162,13 @@ def measure_tread(
             continue
         if len(kept) < len(readings):
             warnings.append(f"{z}: {len(readings) - len(kept)} outlier shot(s) dropped")
-        q = statistics.fmean(
-            readings[i][0].quality * (SUBSTITUTE_QUALITY if z in readings[i][0].substituted else 1.0) for i in kept
-        )
+        q = statistics.fmean(readings[i][0].quality for i in kept)
         raw_out[z] = round(value, 2)
         depth[z] = round(cal, 1)
         spread_out[z] = round(spread, 3)
         conf[z] = _confidence(q, spread, len(kept))
+        if all(z in readings[i][0].substituted for i in kept):
+            conf[z] = round(conf[z] * BORROWED_FACTOR, 3)
 
     measured = [d for d in depth.values() if d is not None]
     min_mm = min(measured) if measured else None

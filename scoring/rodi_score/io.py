@@ -89,35 +89,39 @@ def iter_l2_inputs(directory: Path) -> Iterator[tuple[str, list[Path]]]:
                 yield path.name, images
 
 
-_SHOT_SUFFIX = re.compile(r"^(?P<prefix>.+)_(?P<n>\d+)$")
-
-
-def _shot_key(path: Path) -> tuple[int, str]:
-    m = _SHOT_SUFFIX.match(path.stem)
-    return (int(m["n"]) if m else -1, path.name)
+_SHOT_SUFFIX = re.compile(r"^(?P<prefix>.+)_(?P<n>[1-9])$")
 
 
 def iter_l3_inputs(directory: Path) -> Iterator[tuple[str, list[Path]]]:
     """Yield (element_id, shot paths) for L3, sorted by id.
 
-    - ``<id>/`` subfolder: every image inside is a shot of element ``<id>``.
-    - top-level ``<id>_<N>.<ext>``: grouped by the prefix before the LAST
-      ``_<digits>`` suffix, shots ordered by N numerically.
-    - top-level image without ``_<N>``: a single-shot element (its stem).
+    - ``<id>/`` subfolder (preferred): every image inside is a shot of ``<id>``.
+    - top-level ``<prefix>_<N>.<ext>`` with N a single digit 1-9 is grouped
+      under ``<prefix>`` only when at least 2 files share that prefix (ruling
+      R21), shots ordered by N. Anything else (``IMG_1234.jpg``,
+      ``tyre_01.jpg``, a lone ``t2_1.jpg``) is its own element, id = full stem.
     Sources that resolve to the same id are merged into one element.
     """
+    directory = Path(directory)
+    top = [p for p in sorted(directory.iterdir()) if _is_image(p)]
+    by_prefix: dict[str, list[Path]] = {}
+    for p in top:
+        m = _SHOT_SUFFIX.match(p.stem)
+        if m:
+            by_prefix.setdefault(m["prefix"], []).append(p)
     files: dict[str, list[Path]] = {}
+    for p in top:
+        m = _SHOT_SUFFIX.match(p.stem)
+        eid = m["prefix"] if m and len(by_prefix[m["prefix"]]) >= 2 else p.stem
+        files.setdefault(eid, []).append(p)
     folders: dict[str, list[Path]] = {}
-    for path in sorted(Path(directory).iterdir()):
-        if _is_image(path):
-            m = _SHOT_SUFFIX.match(path.stem)
-            files.setdefault(m["prefix"] if m else path.stem, []).append(path)
-        elif path.is_dir():
+    for path in sorted(directory.iterdir()):
+        if path.is_dir():
             images = sorted(p for p in path.iterdir() if _is_image(p))
             if images:
                 folders[path.name] = images
     for eid in sorted(files.keys() | folders.keys()):
-        yield eid, folders.get(eid, []) + sorted(files.get(eid, []), key=_shot_key)
+        yield eid, folders.get(eid, []) + files.get(eid, [])
 
 
 def load_image(path: Path) -> np.ndarray | None:

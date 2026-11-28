@@ -17,6 +17,11 @@ from pydantic import ValidationError
 from rodi_core.contract.v1 import Calibration
 
 MIN_POINTS_AFFINE = 8  # below this only the offset b is fitted (a = 1)
+# Safety (R20): a slope fitted over a narrow depth range is noise and can turn
+# a 2 mm tyre into "OK". Affine is used only over >= 3 mm of raw range, with a
+# within A_BOUNDS, and only if its LOO MAE beats offset-only's.
+MIN_RAW_RANGE_AFFINE_MM = 3.0
+A_BOUNDS = (0.8, 1.25)
 
 
 def apply_calibration(raw_mm: float, calib: Calibration) -> float:
@@ -25,8 +30,9 @@ def apply_calibration(raw_mm: float, calib: Calibration) -> float:
 
 
 def _validate(c: Calibration) -> Calibration:
-    if not (math.isfinite(c.a) and math.isfinite(c.b)) or c.a <= 0:
-        raise ValueError(f"a must be finite and > 0 and b finite, got a={c.a!r}, b={c.b!r}")
+    lo, hi = A_BOUNDS
+    if not (math.isfinite(c.a) and math.isfinite(c.b)) or not lo <= c.a <= hi:
+        raise ValueError(f"a must be finite and within [{lo}, {hi}] and b finite, got a={c.a!r}, b={c.b!r}")
     return c
 
 
@@ -46,20 +52,36 @@ def load_calibration(path: str | Path | None) -> Calibration:
         raise ValueError(f"invalid calibration file {p}: {e}") from e
 
 
-def _fit(r: np.ndarray, g: np.ndarray, affine: bool) -> tuple[float, float]:
-    if affine and np.ptp(r) > 1e-9:
-        a, b = np.polyfit(r, g, 1)
-        if a > 0:
-            return float(a), float(b)
-    return 1.0, float(np.mean(g - r))  # offset only (also the fallback)
+def _fit_offset(r: np.ndarray, g: np.ndarray) -> tuple[float, float]:
+    return 1.0, float(np.mean(g - r))
+
+
+def _fit_affine(r: np.ndarray, g: np.ndarray) -> tuple[float, float] | None:
+    """Least-squares (a, b), or None if degenerate or a is outside A_BOUNDS."""
+    if np.ptp(r) <= 1e-9:
+        return None
+    a, b = np.polyfit(r, g, 1)
+    return (float(a), float(b)) if A_BOUNDS[0] <= a <= A_BOUNDS[1] else None
+
+
+def _loo_mae(r: np.ndarray, g: np.ndarray, affine: bool) -> float:
+    errs = []
+    for i in range(r.size):
+        m = np.arange(r.size) != i
+        ab = (_fit_affine(r[m], g[m]) if affine else None) or _fit_offset(r[m], g[m])
+        errs.append(abs(max(0.0, ab[0] * r[i] + ab[1]) - g[i]))
+    return float(np.mean(errs))
 
 
 def fit_calibration(raw: Sequence[float], gauge: Sequence[float]) -> tuple[Calibration, float, float]:
-    """Least-squares fit plus leave-one-out MAE (before = identity, after = LOO).
+    """Fit ``gauge ~ a*raw + b``; return (calibration, LOO MAE before, after).
 
-    Fewer than MIN_POINTS_AFFINE points: only ``b`` (a = 1). Otherwise ``a``
-    and ``b``; a degenerate or non-positive slope falls back to offset only.
-    The model form is chosen from the full n and kept for every LOO fold.
+    ``before`` is the identity's MAE; ``after`` is the LOO MAE of the model
+    actually returned. Offset-only (a = 1) is the default. Affine is used only
+    if n >= MIN_POINTS_AFFINE, the raw range is >= MIN_RAW_RANGE_AFFINE_MM,
+    the fitted a lies in A_BOUNDS and its LOO MAE beats offset-only's (in each
+    LOO fold an out-of-bounds slope falls back to offset). The id names the
+    model used.
     """
     r = np.asarray(raw, dtype=np.float64)
     g = np.asarray(gauge, dtype=np.float64)
@@ -70,17 +92,13 @@ def fit_calibration(raw: Sequence[float], gauge: Sequence[float]) -> tuple[Calib
     n = r.size
     if n == 0:
         raise ValueError("no finite (raw, gauge) pairs to fit")
-    affine = n >= MIN_POINTS_AFFINE
-    a, b = _fit(r, g, affine)
     before = float(np.mean(np.abs(r - g)))
-    if n == 1:
-        after = before  # nothing to leave out
-    else:
-        errs = []
-        for i in range(n):
-            m = np.arange(n) != i
-            ai, bi = _fit(r[m], g[m], affine)
-            errs.append(abs(max(0.0, ai * r[i] + bi) - g[i]))
-        after = float(np.mean(errs))
-    cid = f"fit-{'affine' if affine else 'offset'}-n{n}"
-    return Calibration(id=cid, a=a, b=b), before, after
+    a, b = _fit_offset(r, g)
+    after = _loo_mae(r, g, affine=False) if n > 1 else before
+    model = "offset"
+    affine = _fit_affine(r, g) if n >= MIN_POINTS_AFFINE and np.ptp(r) >= MIN_RAW_RANGE_AFFINE_MM else None
+    if affine is not None:
+        loo_affine = _loo_mae(r, g, affine=True)
+        if loo_affine < after:
+            (a, b), after, model = affine, loo_affine, "affine"
+    return Calibration(id=f"fit-{model}-n{n}", a=a, b=b), before, after

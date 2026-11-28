@@ -33,7 +33,7 @@ def test_cli_l3_groups_by_prefix(tmp_path, scene_png):
     for name in ("t1_1.png", "t1_2.png", "t2_1.png"):
         (i / name).write_bytes(scene_png)
     assert _run(i, o, "--orientation", "inner_left") == 0
-    assert {p.stem for p in o.glob("*.json")} == {"t1", "t2"}
+    assert {p.stem for p in o.glob("*.json")} == {"t1", "t2_1"}  # R21: a lone _1 is not grouped
     d = json.loads((o / "t1.json").read_text())
     assert d["level"] == 3 and d["element_id"] == "t1" and d["status"] == "ok"
     assert [im["file"] for im in d["result"]["images"]] == ["t1_1.png", "t1_2.png"]
@@ -46,28 +46,54 @@ def test_cli_l3_folders_single_files_and_corrupt(tmp_path, scene_png):
     (i / "front_left" / "a.png").write_bytes(scene_png)
     (i / "front_left" / "b.jpg").write_bytes(b"notanimage")
     (i / "rear_tyre.png").write_bytes(scene_png)  # no _N suffix: single-shot element "rear_tyre"
-    (i / "junk_1.jpg").write_bytes(b"garbage")
+    (i / "junk_1.jpg").write_bytes(b"garbage")  # lone _1: its own element "junk_1"
     (i / "notes.txt").write_text("ignored")
     assert _run(i, o) == 0
-    assert {p.stem for p in o.glob("*.json")} == {"front_left", "rear_tyre", "junk"}
+    assert {p.stem for p in o.glob("*.json")} == {"front_left", "rear_tyre", "junk_1"}
     fl = json.loads((o / "front_left.json").read_text())
     assert fl["status"] == "ok"
     assert [im["reject_reason"] for im in fl["result"]["images"]] == [None, "unreadable"]
-    junk = json.loads((o / "junk.json").read_text())
+    junk = json.loads((o / "junk_1.json").read_text())
     assert junk["status"] == "failed" and junk["engine"] == "fallback"
     assert junk["result"]["depth_mm"] == {"inner": None, "centre": None, "outer": None}
     assert junk["result"]["images"][0]["reject_reason"] == "unreadable"
     assert any("orientation" in w for w in fl["warnings"])
 
 
-def test_cli_l3_numeric_shot_order(tmp_path, scene_png):
+def test_cli_l3_shot_order(tmp_path, scene_png):
     i, o = tmp_path / "in", tmp_path / "out"
     i.mkdir()
-    for n in (10, 2, 1):
+    for n in (3, 2, 1):
         (i / f"a_b_{n}.png").write_bytes(scene_png)
     assert _run(i, o) == 0
     d = json.loads((o / "a_b.json").read_text())
-    assert [im["file"] for im in d["result"]["images"]] == ["a_b_1.png", "a_b_2.png", "a_b_10.png"]
+    assert [im["file"] for im in d["result"]["images"]] == ["a_b_1.png", "a_b_2.png", "a_b_3.png"]
+
+
+def test_cli_l3_grouping_rules(tmp_path):
+    from rodi_score.io import iter_l3_inputs
+
+    i = tmp_path / "in"
+    i.mkdir()
+    for name in ("IMG_1234.jpg", "IMG_1235.jpg", "tyre_01.jpg", "t1_1.jpg", "t1_2.jpg", "t1_3.jpg", "t2_1.jpg"):
+        (i / name).write_bytes(b"x")
+    got = {eid: [p.name for p in ps] for eid, ps in iter_l3_inputs(i)}
+    assert got == {
+        "IMG_1234": ["IMG_1234.jpg"],
+        "IMG_1235": ["IMG_1235.jpg"],
+        "tyre_01": ["tyre_01.jpg"],
+        "t1": ["t1_1.jpg", "t1_2.jpg", "t1_3.jpg"],
+        "t2_1": ["t2_1.jpg"],
+    }
+
+
+def test_cli_l3_sanitised_id_keeps_original(tmp_path, scene_png):
+    i, o = tmp_path / "in", tmp_path / "out"
+    (i / "front left #1").mkdir(parents=True)
+    (i / "front left #1" / "a.png").write_bytes(scene_png)
+    assert _run(i, o) == 0
+    d = json.loads((o / "front_left__1.json").read_text())
+    assert d["element_id"] == "front left #1" and any("sanitised" in w for w in d["warnings"])
 
 
 def test_cli_l3_calib_file(tmp_path, scene_png):
