@@ -53,6 +53,7 @@ class InspectionOut(BaseModel):
     parent_id: str | None
     created_at: datetime
     status: str
+    created_by_name: str | None = None
     make_model: str | None
     colour: str | None
     km: int | None

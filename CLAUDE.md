@@ -8,14 +8,14 @@ HackEPS 2026 (Universitat de Lleida) entry for the **Rodi Motor Services "Rodi V
 
 - `uv run pytest -m "not slow"`: core, scoring CLI and API tests (`-m slow` runs the real OCR engine).
 - `cd frontend && npm test` (Vitest), `npm run build` (typecheck + Vite build).
-- Dev servers: `uv run uvicorn app.main:create_app --factory --reload --app-dir api` and `cd frontend && npm run dev`.
+- Dev servers: `uv run uvicorn app.main:create_app --factory --reload --app-dir api` and `cd frontend && npm run dev` (`npm run cert` first for HTTPS on the LAN, which the phone's live camera needs).
 - Full stack, local or VPS: `docker compose -f infra/docker-compose.yml up -d --build`. Only `infra/.env` changes between the two (`SITE_ADDRESS`, `AUTH_*`). Phone HTTPS from a laptop: `infra/tunnel.sh`. Deploy: `infra/deploy.sh user@host`.
 - Scoring CLI: `uv run rodi-score l1|l2|l3 --in DIR --out DIR`.
 
 ## Product decisions
 
 - **Mobile first.** The receptionist flow is built for a phone. On a PC the same app shows a **dashboard for the workshop manager**: KPIs for today, tyres to replace or plan, damage heat-map, report links. Routing is `/m/*` for mobile and `/d/*` for the dashboard, picked by `?view=`, then `localStorage`, then auto-detection, with a manual toggle in the header.
-- **Stack.** React + Vite + TypeScript, FastAPI, PaddleOCR (RapidOCR as a drop-in), regex parsing, OpenCV + ArUco, Gemini via `google-genai`, SQLite (SQLModel), Jinja HTML reports, Docker Compose, Caddy (automatic Let's Encrypt, one config for localhost and the VPS) and basic auth on the whole site.
+- **Stack.** React + Vite + TypeScript, FastAPI, PaddleOCR (RapidOCR as a drop-in), regex parsing, OpenCV + ArUco, Gemini via `google-genai`, SQLite (SQLModel), Jinja HTML reports, Docker Compose, Caddy (automatic Let's Encrypt, one config for localhost and the VPS). Staff login with Auth0 (Universal Login, RBAC: `read:dashboard` for the manager; the API verifies access tokens) when `AUTH0_*` is set, otherwise the Caddy site password.
 - **Gemini is local-first.** It runs on the free tier, which may let Google reuse data, so RODI data goes through PaddleOCR and OpenCV. Gemini sits behind `ALLOW_EXTERNAL_AI=false` (off by default), is called only from the backend, has a `mock` provider, and is disclosed in the README. The model name comes from `GEMINI_MODEL`.
 - **Deterministic rules decide.** Traffic light, recommendations, measurements and DOT come from code. AI output is always validated by the same parser, and AI may only rewrite friendly report prose.
 - **L3 protocol: side profile + ArUco card.** A printed card is held in the tyre's cross-section plane and the photo is taken along the tread from about 35–40 cm on 2× zoom. Grooves appear as notches against the white card. Depth is measured in the straightened (metric) card plane, then a linear calibration fitted against gauge readings is applied. Low-quality shots return `retake` with a reason.

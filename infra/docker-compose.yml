@@ -10,7 +10,13 @@ services:
       - media:/media
     restart: unless-stopped
   web:
-    build: { context: .., dockerfile: frontend/Dockerfile }
+    build:
+      context: ..
+      dockerfile: frontend/Dockerfile
+      args: # Auth0 login in the SPA (empty = off); baked in at build time
+        VITE_AUTH0_DOMAIN: ${VITE_AUTH0_DOMAIN:-}
+        VITE_AUTH0_CLIENT_ID: ${VITE_AUTH0_CLIENT_ID:-}
+        VITE_AUTH0_AUDIENCE: ${VITE_AUTH0_AUDIENCE:-}
     env_file: .env
     ports:
       - "80:80"

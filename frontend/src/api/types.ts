@@ -50,7 +50,10 @@ export interface TyrePut {
 export interface DamageIn {
   zone: string; type: string; severity?: string; status?: "confirmed" | "pending";
   confidence?: string | null; location_note?: string | null; description?: string | null;
+  frame_id?: string; point?: [number, number];
 }
+export interface Frame { media_id: string; t: number }
+export interface VideoOut { frames: Frame[]; damages: Damage[]; ai: "on" | "off" | "error"; warnings: string[] }
 export interface Dashboard {
   date: string;
   kpis: { inspections: number; tyres_replace_or_illegal: number; tyres_plan: number; damages: number; pending_damages: number };

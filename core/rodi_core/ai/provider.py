@@ -20,7 +20,7 @@ class ProviderError(Exception):
 class VisionProvider(Protocol):
     def read_sidewall(self, img: bytes) -> dict: ...
 
-    def detect_damage(self, frames: list[bytes], hints: list[str]) -> dict: ...
+    def detect_damage(self, frames: list[bytes], hints: list[str], labels: list[str] | None = None) -> dict: ...
 
 
 class NoneProvider:
@@ -29,7 +29,7 @@ class NoneProvider:
     def read_sidewall(self, img: bytes) -> dict:
         raise ExternalAIDisabled("external AI is disabled")
 
-    def detect_damage(self, frames: list[bytes], hints: list[str]) -> dict:
+    def detect_damage(self, frames: list[bytes], hints: list[str], labels: list[str] | None = None) -> dict:
         raise ExternalAIDisabled("external AI is disabled")
 
 

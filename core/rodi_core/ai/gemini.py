@@ -13,6 +13,7 @@ if TYPE_CHECKING:
     from rodi_core.config import Settings
 
 TIMEOUT_S = 30
+DAMAGE_TIMEOUT_S = 240  # the whole walkaround (up to ~90 frames) in one request
 MAX_RETRIES = 2
 BACKOFF_BASE_S = 1.0
 
@@ -24,12 +25,38 @@ SIDEWALL_PROMPT = (
     "legibilidad."
 )
 DAMAGE_PROMPT = (
-    "Inspecciona la imagen del vehículo y enumera exclusivamente daños que sean visibles. Para "
-    "cada daño, describe brevemente, asigna una categoría (scratch, dent, paint_damage, "
-    "broken_part, wheel_damage, other) y una severidad visual aproximada (minor, moderate, "
-    "severe, unknown), indica la zona del vehículo y, si puedes, una bounding box normalizada "
-    "[x1,y1,x2,y2] relativa a la imagen. No inventes daños. Si no estás seguro, expresa la "
-    "incertidumbre. Devuelve JSON estructurado."
+    "Eres el recepcionista de un taller revisando la vuelta de 360° a un coche que entra. Las "
+    "imágenes son fotogramas en orden de esa vuelta. Haz la ficha de entrada: todo desperfecto "
+    "que el cliente podría decir después que no tenía.\n"
+    "Qué contar:\n"
+    "- Golpes y marcas: rayadas, rozaduras, raspones, abolladuras, picotazos de piedra, grietas.\n"
+    "- Piezas rotas, desencajadas o que faltan (tapacubos, tapa de combustible, embellecedores).\n"
+    "- Desgaste visible: pintura o barniz quemado por el sol, faros opacos o amarillentos, "
+    "plásticos y retrovisores descoloridos, llantas rascadas.\n"
+    "Cómo mirar:\n"
+    "- Repasa pieza por pieza: paragolpes, capó, aletas, puertas, taloneras, portón, techo y sus "
+    "bordes, lunas, faros y pilotos, retrovisores, ruedas y llantas.\n"
+    "- Mira todos los fotogramas, también los primeros y los últimos: la vuelta empieza y acaba "
+    "en el mismo sitio y ahí también hay daños.\n"
+    "- Fíjate sobre todo en las esquinas de los paragolpes, los bajos, las taloneras y los "
+    "pasos de rueda: es donde más rozaduras hay. Una rozadura suele verse como una marca clara o "
+    "blanquecina sobre la pintura, o pintura levantada en el borde.\n"
+    "- Una abolladura casi nunca se ve directamente: se nota porque el reflejo se deforma o se "
+    "dobla en la chapa.\n"
+    "- Un daño real está en el mismo sitio de la pieza en fotogramas seguidos, aunque cambie el "
+    "ángulo. Un reflejo, una gota o una mancha de suciedad se mueve, cambia o desaparece de un "
+    "fotograma al siguiente: eso NO es un daño. Si el coche está mojado o sucio, no marques "
+    "puntos en capó, techo o lunas como picotazos salvo que se repitan igual en varios "
+    "fotogramas.\n"
+    "- Sombras, reflejos limpios y líneas de diseño de la carrocería NO son daños.\n"
+    "Para cada daño: type y vehicle_area de las listas dadas; description breve en español con "
+    "qué es y dónde exactamente (ej. 'Rayada vertical bajo la maneta'); severity (minor, "
+    "moderate, severe, unknown); confidence de 0 a 1; image_index del fotograma donde mejor se "
+    "ve; y bbox_normalized [x1,y1,x2,y2] del daño en ese fotograma.\n"
+    "Cada daño una sola vez aunque salga en varios fotogramas; dos daños distintos en la misma "
+    "pieza van por separado. Una persona revisará la lista: si algo parece un daño pero dudas, "
+    "inclúyelo con confidence baja (0.2 a 0.5) en vez de callarlo. No inventes nada que no se vea. "
+    "Devuelve JSON estructurado."
 )
 
 
@@ -75,18 +102,22 @@ class GeminiProvider:
     def _redact(self, text: str, key: str) -> str:
         return text.replace(key, "***") if key else text
 
-    def _call(self, prompt: str, images: list[bytes], schema: type[BaseModel], extra: str = "") -> dict:
+    def _call(self, prompt: str, images: list[bytes], schema: type[BaseModel], extra: str = "",
+              labels: list[str] | None = None, timeout_s: int = TIMEOUT_S, high_res: bool = False) -> dict:
         key = self._key()
         parts: list[Any] = []
         try:
             from google.genai import types
 
-            for img in images:
+            for i, img in enumerate(images):
+                if labels and i < len(labels):
+                    parts.append(labels[i])  # "Imagen 3 · 0:12": anchors image_index and time
                 parts.append(types.Part.from_bytes(data=prepare_image(img), mime_type="image/jpeg"))
             config = types.GenerateContentConfig(
                 response_mime_type="application/json",
                 response_schema=schema,
-                http_options=types.HttpOptions(timeout=TIMEOUT_S * 1000),
+                http_options=types.HttpOptions(timeout=timeout_s * 1000),
+                media_resolution=types.MediaResolution.MEDIA_RESOLUTION_HIGH if high_res else None,
             )
         except ProviderError:
             raise
@@ -126,6 +157,6 @@ class GeminiProvider:
     def read_sidewall(self, img: bytes) -> dict:
         return self._call(SIDEWALL_PROMPT, [img], SidewallAI)
 
-    def detect_damage(self, frames: list[bytes], hints: list[str]) -> dict:
-        extra = f"\nPistas de zona: {', '.join(hints)}" if hints else ""
-        return self._call(DAMAGE_PROMPT, frames, DamageAI, extra)
+    def detect_damage(self, frames: list[bytes], hints: list[str], labels: list[str] | None = None) -> dict:
+        extra = "\n" + "\n".join(hints) if hints else ""
+        return self._call(DAMAGE_PROMPT, frames, DamageAI, extra, labels=labels, timeout_s=DAMAGE_TIMEOUT_S, high_res=True)

@@ -5,6 +5,7 @@ from pydantic import BaseModel, Field
 from rodi_core.damage import vocab
 from sqlmodel import Session, select
 
+from app.auth import LOCAL, User, current_user
 from app.db import get_session
 from app.models import Damage, Inspection, Tyre
 from app.schemas import InspectionOut, inspection_out
@@ -44,11 +45,12 @@ def load_out(s: Session, i: Inspection) -> InspectionOut:
 
 
 @router.post("/inspections", response_model=InspectionOut)
-def create_inspection(body: InspectionIn, s: Session = Depends(get_session)):
+def create_inspection(body: InspectionIn, user: User = Depends(current_user), s: Session = Depends(get_session)):
     if body.parent_id is not None:
         get_inspection(s, body.parent_id)
     plate = body.plate.strip().upper() if body.plate else None
-    i = Inspection(plate=plate, phase=body.phase, parent_id=body.parent_id)
+    i = Inspection(plate=plate, phase=body.phase, parent_id=body.parent_id,
+                   created_by=None if user is LOCAL else user.sub, created_by_name=None if user is LOCAL else user.name)
     s.add(i)
     for p in POSITIONS:
         s.add(Tyre(inspection_id=i.id, position=p))

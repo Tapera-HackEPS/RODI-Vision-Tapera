@@ -1,6 +1,7 @@
 import { type FormEvent, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "../../api/client";
+import { IntakeLink } from "../../app/auth";
 import type { Vehicle } from "../../api/types";
 import { useInspection } from "../../app/useInspection";
 
@@ -57,7 +58,7 @@ export function ReportStep({ inspectionId }: { inspectionId: string }) {
         <a className="btn primary" href={api.reportUrl(inspectionId)} target="_blank" rel="noreferrer">Abrir informe</a>
         <button type="button" onClick={share}>Compartir</button>
       </div>
-      <a className="btn wide" href={api.intakeUrl(inspectionId)} target="_blank" rel="noreferrer">Hoja de taller</a>
+      <IntakeLink id={inspectionId} className="btn wide">Hoja de taller</IntakeLink>
       <iframe key={preview} className="report-preview" title="Vista previa del informe" src={api.reportUrl(inspectionId)} />
       <form className="card" onSubmit={save}>
         <h2>Datos del vehículo (opcional)</h2>

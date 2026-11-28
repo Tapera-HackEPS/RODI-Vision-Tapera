@@ -2,11 +2,12 @@ from __future__ import annotations
 
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.auth import current_user, require_dashboard
 from app.db import make_engine
-from app.routers import damages, dashboard, inspections, reports, tread, tyres
+from app.routers import damages, dashboard, inspections, reports, tread, tyres, video
 from app.settings import ApiSettings
 
 
@@ -28,10 +29,9 @@ def create_app(settings: ApiSettings | None = None) -> FastAPI:
     def health() -> dict[str, str]:
         return {"status": "ok"}
 
-    app.include_router(inspections.router)
-    app.include_router(tyres.router)
-    app.include_router(tread.router)
-    app.include_router(damages.router)
-    app.include_router(reports.router)
-    app.include_router(dashboard.router)
+    staff = [Depends(current_user)]  # Auth0 access token when configured (app/auth.py)
+    for r in (inspections.router, tyres.router, tread.router, damages.router, reports.router, video.router):
+        app.include_router(r, dependencies=staff)
+    app.include_router(dashboard.router, dependencies=[Depends(require_dashboard)])
+    app.include_router(reports.public)  # the customer's report link and its photos
     return app

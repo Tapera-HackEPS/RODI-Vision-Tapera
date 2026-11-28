@@ -208,3 +208,11 @@ inner    MAE=0.000 bias=+0.000 max=0.000 <=0.5mm=100.0% <=1.0mm=100.0% n=2 missi
 calibration fit-offset-n6: a=1.0000 b=-0.0133 (n=6) -> calibration.json
 LOO MAE before (identity on raw)=0.013 after=0.008
 ```
+
+### `eval_l5`: video damage detection against annotated sheets
+
+```
+uv run python -m rodi_score.eval_l5 --videos DIR --truth truth.json --allow-external-ai
+```
+
+`truth.json` maps each video file to its annotated damages, each with the zone ids that count as a hit: `{"car.mp4": [{"zones": ["rear_bumper", "tailgate"], "note": "…"}]}`. The tool runs the same pipeline as the app (sharpest frame per half second, the whole walkaround in one provider call) and prints, per video, found/annotated, extra detections and every detection with time, zone, type and confidence, then the total recall and precision. Without `--allow-external-ai` (and `PROVIDER=gemini`, `GEMINI_API_KEY`) nothing leaves the machine and it exits with code 2. A truth file built from RODI's sheets is RODI data: keep it out of git.

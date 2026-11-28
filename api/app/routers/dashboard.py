@@ -32,6 +32,7 @@ class InspectionRow(BaseModel):
     status: str
     worst_light: TrafficLight | None
     damage_count: int
+    created_by_name: str | None = None
 
 
 class Lead(BaseModel):
@@ -85,7 +86,8 @@ def dashboard(date: date | None = None, s: Session = Depends(get_session)):  # n
                   tyres_plan=lights["PLAN"], damages=len(damages),
                   pending_damages=sum(d.status == "pending" for d in damages)),
         inspections=[InspectionRow(id=i.id, plate=i.plate, created_at=i.created_at, status=i.status,
-                                   worst_light=worst.get(i.id), damage_count=dmg_count[i.id]) for i in insps],
+                                   worst_light=worst.get(i.id), damage_count=dmg_count[i.id],
+                                   created_by_name=i.created_by_name) for i in insps],
         leads=leads,
         heatmap=dict(Counter(d.zone for d in damages)),
     )

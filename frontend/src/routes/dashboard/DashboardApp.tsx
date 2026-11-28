@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../../api/client";
+import { IntakeLink } from "../../app/auth";
 import type { Dashboard, Vocab } from "../../api/types";
 import { Header } from "../../app/Header";
 import { POSITION_ES, mm } from "../../app/labels";
@@ -112,7 +113,7 @@ export function DashboardView() {
                     <td>{i.status === "done" ? "Terminada" : "En curso"}</td>
                     <td className="links">
                       <a href={api.reportUrl(i.id)} target="_blank" rel="noreferrer" aria-label={`Informe de ${i.plate ?? "sin matrícula"}`}>Informe</a>
-                      <a href={api.intakeUrl(i.id)} target="_blank" rel="noreferrer" aria-label={`Hoja de taller de ${i.plate ?? "sin matrícula"}`}>Hoja de taller</a>
+                      <IntakeLink id={i.id} label={`Hoja de taller de ${i.plate ?? "sin matrícula"}`}>Hoja de taller</IntakeLink>
                     </td>
                   </tr>
                 ))}

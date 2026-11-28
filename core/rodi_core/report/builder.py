@@ -34,6 +34,7 @@ class InspectionInfo(BaseModel):
     order_no: str | None = None
     customer: str | None = None
     centre: str | None = None
+    received_by: str | None = None  # receptionist who did the intake (signed-in name)
 
 
 class TyreInput(BaseModel):

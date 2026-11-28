@@ -49,3 +49,23 @@ def store(img: Image.Image, media_dir: Path, inspection_id: str, kind: str) -> M
 
 def to_bgr(img: Image.Image) -> np.ndarray:
     return np.asarray(img)[:, :, ::-1].copy()
+
+
+def crop_box(cx: float, cy: float, w: int, h: int, frac: float = 0.35) -> list[float]:
+    """Normalised square-ish box of `frac` x the short side around (cx, cy), kept inside the image."""
+    side = frac * min(w, h)
+    bw, bh = side / w, side / h
+    x1 = min(max(cx - bw / 2, 0.0), 1 - bw)
+    y1 = min(max(cy - bh / 2, 0.0), 1 - bh)
+    return [round(x1, 4), round(y1, 4), round(x1 + bw, 4), round(y1 + bh, 4)]
+
+
+def store_crop(media: Media, box: list[float], media_dir: Path) -> Media:
+    """Zoom photo for a damage: the box (normalised x1,y1,x2,y2) of an already stored image."""
+    img = Image.open(media.path).convert("RGB")
+    w, h = img.size
+    x1, y1, x2, y2 = (min(max(v, 0.0), 1.0) for v in box)
+    if x2 - x1 < 0.02 or y2 - y1 < 0.02:
+        x1, y1, x2, y2 = crop_box((x1 + x2) / 2, (y1 + y2) / 2, w, h)
+    crop = img.crop((int(x1 * w), int(y1 * h), int(x2 * w), int(y2 * h)))
+    return store(crop, media_dir, media.inspection_id, "damage")

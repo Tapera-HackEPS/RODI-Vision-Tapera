@@ -12,6 +12,7 @@ dependencies = [
     "pillow",
     "pillow-heif",
     "httpx",
+    "pyjwt[crypto]>=2.15.1",
 ]
 
 [tool.uv.sources]

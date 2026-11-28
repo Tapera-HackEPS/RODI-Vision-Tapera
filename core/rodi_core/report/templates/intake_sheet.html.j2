@@ -4,7 +4,7 @@
 <body><div class="page">
 <div class="running"><b>FICHA DE ENTRADA</b><span>{{ m.inspection.plate or "—" }} · {{ m.inspection.date.strftime("%d/%m/%Y") }}</span></div>
 <h1>Ficha de entrada</h1>
-<p class="sub">{{ m.inspection.make_model or "Vehículo" }}{% if m.inspection.colour %} ({{ m.inspection.colour }}){% endif %} · Matrícula {{ m.inspection.plate or "—" }}</p>
+<p class="sub">{{ m.inspection.make_model or "Vehículo" }}{% if m.inspection.colour %} ({{ m.inspection.colour }}){% endif %} · Matrícula {{ m.inspection.plate or "—" }}{% if m.inspection.received_by %} · Recepción: {{ m.inspection.received_by }}{% endif %}</p>
 <h2>Neumáticos</h2>
 <table><tr><th>Pos.</th><th>Medida</th><th>DOT</th><th>Int.</th><th>Centro</th><th>Ext.</th><th>Estado</th></tr>
 {% for t in m.tyres %}<tr><td>{{ t.position }}</td><td>{{ t.size_normalized or "—" }}</td>

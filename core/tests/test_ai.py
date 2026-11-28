@@ -239,3 +239,36 @@ def test_disk_cache(tmp_path):
     assert len(calls) == 2
     assert DiskCache(tmp_path / "cache").get_or_call((b"img", "prompt"), fn) == {"a": 1}
     assert len(calls) == 2
+
+
+def test_damage_call_labels_each_frame_and_waits_longer(monkeypatch):
+    seen = {}
+
+    class Models:
+        def generate_content(self, **kw):
+            seen.update(kw)
+            return FakeResponse(json.dumps({"detections": [], "warnings": []}))
+
+    client = type("C", (), {"models": Models()})()
+    monkeypatch.setattr(gemini_mod, "_make_client", lambda api_key: client)
+    p = get_provider(S(provider="gemini", allow_external_ai=True, gemini_api_key=KEY))
+    p.detect_damage([IMG, IMG], ["pista"], labels=["Imagen 0 · 0:00", "Imagen 1 · 0:01"])
+    c = seen["contents"]
+    assert c[0].startswith(gemini_mod.DAMAGE_PROMPT) and "pista" in c[0]
+    assert c[1] == "Imagen 0 · 0:00" and c[3] == "Imagen 1 · 0:01" and len(c) == 5
+    assert seen["config"].http_options.timeout == gemini_mod.DAMAGE_TIMEOUT_S * 1000
+    assert seen["config"].media_resolution.name == "MEDIA_RESOLUTION_HIGH"  # fine scuffs need detail
+    assert gemini_mod.DAMAGE_TIMEOUT_S >= 180
+
+
+def test_mock_and_none_accept_labels():
+    assert get_provider(S(provider="mock")).detect_damage([b"x"], [], labels=["a"])["detections"]
+    with pytest.raises(ExternalAIDisabled):
+        get_provider(S()).detect_damage([b"x"], [], labels=["a"])
+
+
+def test_damage_prompt_covers_wear_low_confidence_and_a_checklist():
+    p = gemini_mod.DAMAGE_PROMPT.lower()
+    for must in ("amarillent", "descolorid", "reflejo", "confidence baja", "primeros", "retrovisores", "llantas",
+                 "mismo sitio", "esquinas", "blanquecin", "mojado"):
+        assert must in p, must

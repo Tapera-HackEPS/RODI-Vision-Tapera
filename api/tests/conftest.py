@@ -10,7 +10,7 @@ from app.settings import ApiSettings
 
 @pytest.fixture
 def settings(tmp_path):
-    return ApiSettings(db_path=tmp_path / "rodi.db", media_dir=tmp_path / "media")
+    return ApiSettings(_env_file=None, db_path=tmp_path / "rodi.db", media_dir=tmp_path / "media")
 
 
 @pytest.fixture

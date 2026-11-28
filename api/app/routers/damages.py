@@ -1,19 +1,19 @@
 from __future__ import annotations
 
-from pathlib import Path
+import json
 from typing import Literal
 
 from fastapi import APIRouter, Depends, File, HTTPException, Request, Response, UploadFile
-from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field, field_validator
 from rodi_core.damage import DAMAGE_TYPES, ZONES
-from sqlmodel import Session
+from PIL import Image
+from sqlmodel import Session, select
 
 from app.db import get_session
-from app.models import Damage, Media
+from app.models import Damage, Media, VideoFrame
 from app.routers.inspections import get_inspection
 from app.schemas import DamageOut, damage_out
-from app.storage import read_image, store
+from app.storage import crop_box, read_image, store, store_crop
 
 router = APIRouter(prefix="/api")
 Severity = Literal["minor", "moderate", "severe", "unknown"]
@@ -45,6 +45,15 @@ class DamageIn(_DamageFields):
     confidence: Confidence | None = None
     location_note: str | None = Field(None, max_length=120)
     description: str | None = Field(None, max_length=500)
+    frame_id: str | None = None  # a keyframe of the 360° video (Media id): overview photo + time
+    point: list[float] | None = Field(None, min_length=2, max_length=2)  # tap on that frame, 0..1
+
+    @field_validator("point")
+    @classmethod
+    def _point(cls, v):
+        if v is not None and not all(0.0 <= c <= 1.0 for c in v):
+            raise ValueError("punto fuera de la imagen")
+        return v
 
 
 class DamagePatch(_DamageFields):
@@ -65,9 +74,22 @@ def get_damage(s: Session, damage_id: str) -> Damage:
 
 
 @router.post("/inspections/{inspection_id}/damages", response_model=DamageOut)
-def add_damage(inspection_id: str, body: DamageIn, s: Session = Depends(get_session)):
+def add_damage(inspection_id: str, body: DamageIn, request: Request, s: Session = Depends(get_session)):
     get_inspection(s, inspection_id)
-    d = Damage(inspection_id=inspection_id, source="manual", **body.model_dump())
+    d = Damage(inspection_id=inspection_id, source="manual", **body.model_dump(exclude={"frame_id", "point"}))
+    if body.frame_id:
+        frame = s.exec(select(VideoFrame).where(VideoFrame.media_id == body.frame_id,
+                                                VideoFrame.inspection_id == inspection_id)).first()
+        if frame is None:
+            raise HTTPException(404, "Fotograma no encontrado")
+        media = s.get(Media, frame.media_id)
+        d.overview_media_id, d.video_t0, d.video_t1 = media.id, frame.t, frame.t
+        if body.point:
+            with Image.open(media.path) as im:
+                box = crop_box(body.point[0], body.point[1], *im.size)
+            zoom = store_crop(media, box, request.app.state.settings.media_dir)
+            s.add(zoom)
+            d.zoom_media_id, d.bbox = zoom.id, json.dumps(box)
     s.add(d)
     s.commit()
     s.refresh(d)
@@ -106,18 +128,3 @@ async def damage_photo(damage_id: str, request: Request, file: UploadFile = File
     s.commit()
     s.refresh(d)
     return damage_out(d)
-
-
-@router.get("/media/{media_id}")
-def get_media(media_id: str, request: Request, s: Session = Depends(get_session)):
-    m = s.get(Media, media_id)
-    root = Path(request.app.state.settings.media_dir).resolve()
-    if m is None or not Path(m.path).resolve().is_relative_to(root) or not Path(m.path).is_file():
-        raise HTTPException(404, "Archivo no encontrado")
-    return FileResponse(m.path, media_type="image/jpeg")
-
-
-@router.post("/inspections/{inspection_id}/video", status_code=501)
-def upload_video(inspection_id: str, s: Session = Depends(get_session)):
-    get_inspection(s, inspection_id)
-    raise HTTPException(501, "El análisis del vídeo 360° llegará pronto: marca los daños en el diagrama.")

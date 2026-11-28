@@ -34,6 +34,8 @@ class Inspection(SQLModel, table=True):
     order_no: str | None = None
     customer: str | None = None
     centre: str | None = None
+    created_by: str | None = None  # Auth0 subject of the receptionist (None with auth off)
+    created_by_name: str | None = None
 
 
 class Tyre(SQLModel, table=True):
@@ -79,3 +81,11 @@ class Media(SQLModel, table=True):
     kind: str
     path: str
     sha256: str
+
+
+class VideoFrame(SQLModel, table=True):
+    """A keyframe of the inspection's 360° video (the image itself is a Media of kind frame)."""
+    id: str = Field(default_factory=_id, primary_key=True)
+    inspection_id: str = Field(foreign_key="inspection.id", index=True)
+    media_id: str = Field(foreign_key="media.id")
+    t: float

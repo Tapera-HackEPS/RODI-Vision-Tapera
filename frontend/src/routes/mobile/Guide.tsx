@@ -20,7 +20,7 @@ export function Guide() {
         <h2>1. Neumáticos: flanco</h2>
         <ol>
           <li>Gira la rueda hasta ver la medida (ej. <b>205/55 R16 91V</b>) y la fecha DOT (4 cifras, ej. <b>3423</b> = semana 34 de 2023).</li>
-          <li>Pulsa <b>Foto del flanco</b> y encuadra solo ese trozo, a un palmo. Evita el sol directo.</li>
+          <li>Pulsa <b>Cámara en directo</b> y pon la medida dentro del rectángulo, a un palmo; luego otra foto del DOT. Evita el sol directo.</li>
           <li>Si la app no lo lee, se abre un formulario: escribe la medida y el DOT y pulsa <b>Guardar</b>.</li>
         </ol>
       </section>
@@ -57,7 +57,9 @@ export function Guide() {
       <section>
         <h2>3. Daños de carrocería</h2>
         <ol>
-          <li>Da la vuelta al coche. Toca en el dibujo la zona del daño, o elígela en la lista.</li>
+          <li>Pulsa <b>Grabar vuelta 360°</b> y graba el coche entero dando una vuelta despacio, a unos 2 metros, sin cortar (o <b>Subir vídeo</b> si ya lo tienes).</li>
+          <li>Salen los fotogramas del vídeo. Toca uno donde veas un daño, toca el daño en la foto y elige la zona. Queda guardado con la foto y el minuto del vídeo.</li>
+          <li>Sin vídeo: toca en el dibujo la zona del daño, o elígela en la lista.</li>
           <li>Elige el tipo (rayada, abolladura, picotazo…) y la gravedad. Si quieres, escribe dónde exactamente y añade una foto.</li>
           <li>Los daños «pendientes de verificar» se revisan con el cliente: pulsa <b>Confirmar</b> o <b>Borrar</b>.</li>
         </ol>
