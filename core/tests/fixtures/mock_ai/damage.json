@@ -1,0 +1,15 @@
+{
+  "detections": [
+    {
+      "type": "scratch",
+      "vehicle_area": "front_bumper",
+      "description": "Synthetic visible scratch on the front bumper.",
+      "severity": "minor",
+      "bbox_normalized": [0.1, 0.2, 0.4, 0.5],
+      "confidence": null,
+      "image_index": 0,
+      "uncertainty": null
+    }
+  ],
+  "warnings": []
+}
