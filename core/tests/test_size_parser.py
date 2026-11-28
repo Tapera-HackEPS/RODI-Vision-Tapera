@@ -28,6 +28,11 @@ from rodi_core.tyre.size_parser import is_plausible, normalize_ocr_text, parse_s
     ("215/55 R17 94W", "215/55 R17 94W"),
     ("175/65 R14 82T", "175/65 R14 82T"),
     ("235/35 ZR19 91Y", "235/35 ZR19 91Y"),
+    ("225/45 ZR17 (94W)", "225/45 ZR17 94W"),
+    ("225/45 ZR17 (94S)", "225/45 ZR17 94S"),
+    ("205/65 R16C 107/105T", "205/65 R16 107T"),
+    ("205/65R16 C 107/105T", "205/65 R16 107T"),
+    ("225/75 R16LT 115/112S", "225/75 R16 115S"),
 ])
 def test_parse_size(text, norm):
     assert parse_size(text).normalized == norm

@@ -10,7 +10,7 @@ _CONFUSABLE = {"O": "0", "I": "1", "L": "1", "S": "5", "B": "8", "Z": "2"}
 
 _CONSTRUCTION_AHEAD = re.compile(r"\s*(?:ZR|R|D|B)\s*\d")
 _SIZE_RE = re.compile(
-    r"(\d{3})\s*/\s*(\d{2})\s*(ZR|R|D|B)\s*(\d{2})\s*(\d{2,3})(?:/\d{2,3})?\s*([A-Z])"
+    r"(\d{3})\s*/\s*(\d{2})\s*(ZR|R|D|B)\s*(\d{2})\s*(?:LT|C)?\s*\(?\s*(\d{2,3})(?:/\d{2,3})?\s*([A-Z])\)?"
 )
 
 
@@ -41,7 +41,7 @@ def normalize_ocr_text(s: str) -> str:
             out.append(ch)
         elif (
             left.isdigit()
-            and (right == "" or right.isspace())
+            and (right == "" or (not right.isalnum() and right != "/"))
             and not _CONSTRUCTION_AHEAD.match(up, i + 1)
         ):
             out.append(ch)  # trailing speed-rating letter

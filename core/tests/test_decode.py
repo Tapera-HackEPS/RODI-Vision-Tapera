@@ -35,3 +35,8 @@ def test_invalid_dot_not_counted():
 def test_serialises_alias():
     e = parse_sidewall_text("205/55 R16 91V 3PMSF", T)
     assert '"3pmsf": true' in e.model_dump_json(by_alias=True, indent=1)
+
+
+def test_decode_with_noise_groups():
+    e = parse_sidewall_text("225/45 ZR17 (94W) DOT EX2J 3423 MAX PRESS 2.5 BAR 2023", T)
+    assert e.status == "ok" and e.result.dot.week == 34 and e.result.size.load_index == 94
