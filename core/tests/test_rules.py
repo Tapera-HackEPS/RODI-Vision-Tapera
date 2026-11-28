@@ -66,3 +66,37 @@ def test_missing_zone_uses_available():
 def test_verdict_no_depth():
     v = tyre_verdict(ts("FL", None, None, None))
     assert v.min_mm is None and v.light is None
+
+
+def test_borrowed_zone_caps_ok_at_plan():
+    t = TyreState(position="FL", depth_mm={"inner": 6.0, "centre": 6.2, "outer": 6.1},
+                  borrowed_zones=["outer"])
+    v = tyre_verdict(t)
+    assert v.light == "PLAN" and v.min_mm == 6.0
+    assert any("outer" in r for r in v.reasons)
+
+
+def test_borrowed_zone_excluded_from_min():
+    # borrowed 1.0 must not make the tyre ILLEGAL; own grooves say REPLACE
+    t = TyreState(position="FL", depth_mm={"inner": 2.5, "centre": 2.7, "outer": 1.0},
+                  borrowed_zones=["outer"])
+    v = tyre_verdict(t)
+    assert (v.min_mm, v.light) == (2.5, "REPLACE")
+
+
+def test_all_zones_borrowed_gives_no_light():
+    t = TyreState(position="FL", depth_mm={"inner": 6.0, "centre": 6.0, "outer": 6.0},
+                  borrowed_zones=["inner", "centre", "outer"])
+    assert tyre_verdict(t).light is None
+
+
+def test_borrowed_zone_skips_alignment_check():
+    t = TyreState(position="FL", depth_mm={"inner": 6.0, "centre": 6.0, "outer": 4.0},
+                  borrowed_zones=["outer"])
+    assert "CHECK_ALIGNMENT" not in codes([t])
+
+
+def test_missing_zone_caps_ok_at_plan():
+    t = TyreState(position="FL", depth_mm={"inner": None, "centre": 6.0, "outer": 6.0})
+    v = tyre_verdict(t)
+    assert v.light == "PLAN" and any("inner" in r for r in v.reasons)

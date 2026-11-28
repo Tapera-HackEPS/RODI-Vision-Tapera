@@ -1,0 +1,33 @@
+# Same stack locally and on the VPS; only infra/.env changes (SITE_ADDRESS, AUTH_*).
+#   docker compose -f infra/docker-compose.yml up -d --build
+name: rodi
+services:
+  api:
+    build: { context: .., dockerfile: api/Dockerfile }
+    env_file: .env
+    volumes:
+      - db:/data
+      - media:/media
+    restart: unless-stopped
+  web:
+    build:
+      context: ..
+      dockerfile: frontend/Dockerfile
+      args: # Auth0 login in the SPA (empty = off); baked in at build time
+        VITE_AUTH0_DOMAIN: ${VITE_AUTH0_DOMAIN:-}
+        VITE_AUTH0_CLIENT_ID: ${VITE_AUTH0_CLIENT_ID:-}
+        VITE_AUTH0_AUDIENCE: ${VITE_AUTH0_AUDIENCE:-}
+    env_file: .env
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on: [api]
+    restart: unless-stopped
+volumes:
+  db:
+  media:
+  caddy_data:
+  caddy_config:

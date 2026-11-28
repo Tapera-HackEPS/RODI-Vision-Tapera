@@ -90,12 +90,30 @@ def iter_l2_inputs(directory: Path) -> Iterator[tuple[str, list[Path]]]:
 
 
 _SHOT_SUFFIX = re.compile(r"^(?P<prefix>.+)_(?P<n>[1-9])$")
+# Coin method: one photo per zone, named by zone (``t1_inner.jpg`` or ``t1/inner.jpg``).
+_ZONE_WORDS = {"inner": "inner", "int": "inner", "interior": "inner",
+               "centre": "centre", "center": "centre", "centro": "centre", "cen": "centre",
+               "outer": "outer", "ext": "outer", "exterior": "outer"}
+_ZONE_SUFFIX = re.compile(r"^(?:(?P<prefix>.+)_)?(?P<zone>[A-Za-z]+)$")
+
+
+def coin_zone(stem: str) -> str | None:
+    """Zone named by a file stem (``t1_inner``, ``inner``, ``t1_CENTRE``), else None."""
+    m = _ZONE_SUFFIX.match(stem)
+    return _ZONE_WORDS.get(m["zone"].lower()) if m else None
+
+
+def _zone_prefix(stem: str) -> str | None:
+    m = _ZONE_SUFFIX.match(stem)
+    return m["prefix"] if m and m["prefix"] and coin_zone(stem) else None
 
 
 def iter_l3_inputs(directory: Path) -> Iterator[tuple[str, list[Path]]]:
     """Yield (element_id, shot paths) for L3, sorted by id.
 
     - ``<id>/`` subfolder (preferred): every image inside is a shot of ``<id>``.
+    - top-level ``<prefix>_<zone>.<ext>`` (coin method, zone = inner/centre/outer
+      and aliases) is always grouped under ``<prefix>``.
     - top-level ``<prefix>_<N>.<ext>`` with N a single digit 1-9 is grouped
       under ``<prefix>`` only when at least 2 files share that prefix (ruling
       R21), shots ordered by N. Anything else (``IMG_1234.jpg``,
@@ -112,7 +130,8 @@ def iter_l3_inputs(directory: Path) -> Iterator[tuple[str, list[Path]]]:
     files: dict[str, list[Path]] = {}
     for p in top:
         m = _SHOT_SUFFIX.match(p.stem)
-        eid = m["prefix"] if m and len(by_prefix[m["prefix"]]) >= 2 else p.stem
+        zp = _zone_prefix(p.stem)
+        eid = m["prefix"] if m and len(by_prefix[m["prefix"]]) >= 2 else zp or p.stem
         files.setdefault(eid, []).append(p)
     folders: dict[str, list[Path]] = {}
     for path in sorted(directory.iterdir()):

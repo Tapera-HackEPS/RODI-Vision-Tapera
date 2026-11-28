@@ -12,6 +12,7 @@ class Settings(BaseSettings):
 
     allow_external_ai: bool = False
     provider: Literal["none", "mock", "gemini"] = "none"
-    gemini_model: str = "gemini-2.5-flash"
+    gemini_model: str = "gemini-3.8-flash"  # GEMINI_MODEL overrides; 2.5 is closed to new keys
     gemini_api_key: SecretStr | None = None
     calib_path: Path | None = None
+    coin_calib_path: Path | None = None  # separate fit for the coin method

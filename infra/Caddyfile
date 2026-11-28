@@ -1,0 +1,36 @@
+# One config for both places: SITE_ADDRESS=:80 locally (plain HTTP, use tunnel.sh for the phone),
+# SITE_ADDRESS=your.domain on the VPS (Caddy gets a Let's Encrypt certificate by itself).
+# Site password (EDGE_AUTH=basic, the default): everything needs it except what the customer's
+# shared link opens, their report and its photos, addressed by unguessable 128-bit ids.
+(basic) {
+	@private not path_regexp ^/api/(inspections/[0-9a-f]{32}/report|media/[0-9a-f]{32})$
+	basic_auth @private {
+		{$AUTH_USER} {$AUTH_HASH}
+	}
+}
+# EDGE_AUTH=none when Auth0 is configured: the API checks every staff request's access token itself.
+(none) {
+}
+
+{$SITE_ADDRESS::80} {
+	encode gzip
+
+	import {$EDGE_AUTH:basic}
+
+	handle /api/* {
+		request_body {
+			max_size 320MB # 360° walkaround videos (the API caps them at MAX_VIDEO_MB=300)
+		}
+		reverse_proxy api:8000 {
+			transport http {
+				read_timeout 300s
+			}
+		}
+	}
+
+	handle {
+		root * /srv
+		try_files {path} /index.html
+		file_server
+	}
+}

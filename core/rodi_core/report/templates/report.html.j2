@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Informe {{ m.inspection.plate or "" }}</title>{% include "_style.html.j2" %}</head>
+<body><div class="page">
+{% macro val(v) %}{% if v is not none and v != "" %}{{ v }}{% else %}<span class="blank">_______________________</span>{% endif %}{% endmacro %}
+<div class="running"><b>RODI MOTOR SERVICES</b><span>Informe de inspección de entrada · {{ m.inspection.plate or "—" }}</span></div>
+<h1>Informe de estado del vehículo</h1>
+<p class="sub">Revisión exterior y neumáticos a la entrada en taller</p>
+<table class="vehicle">
+  <tr><th>Matrícula</th><td>{{ val(m.inspection.plate) }}</td><th>Fecha del informe</th><td>{{ m.inspection.date.strftime("%d/%m/%Y") }}</td></tr>
+  <tr><th>Vehículo</th><td>{{ val(m.inspection.make_model) }}</td><th>Nº de orden</th><td>{{ val(m.inspection.order_no) }}</td></tr>
+  <tr><th>Color</th><td>{{ val(m.inspection.colour) }}</td><th>Kilómetros</th><td>{{ val(m.inspection.km) }}</td></tr>
+  <tr><th>Cliente</th><td>{{ val(m.inspection.customer) }}</td><th>Centro</th><td>{{ val(m.inspection.centre) }}</td></tr>
+</table>
+
+<section id="resumen">
+<h2>Resumen</h2>
+<div class="summary"><div>
+<p>{{ m.summary_es }}</p>
+{% if m.damages %}
+<table><tr><th>Nº</th><th>Zona</th><th>Estado</th></tr>
+{% for d in m.damages %}<tr><td>{{ d.n }}</td><td>{{ d.title }}</td><td class="st-{{ d.status }}">{{ d.status_es }}</td></tr>{% endfor %}
+</table>{% endif %}
+{% if m.clean_groups %}<p class="muted">Sin daños apreciables en: {{ m.clean_groups | join_es }}.</p>{% endif %}
+</div><div>{{ svg }}</div></div>
+</section>
+
+<section id="neumaticos">
+<h2>Neumáticos</h2>
+<div class="grid">
+{% for t in m.tyres %}<div class="card">
+  <div style="display:flex;justify-content:space-between;align-items:center"><b>{{ t.label_es }}</b>
+  {% if t.light %}<span class="light {{ t.light }}">{{ t.light_es }}</span>{% else %}<span class="light none">Sin datos</span>{% endif %}</div>
+  {% if t.size_normalized %}<p style="margin:6px 0 0"><b>{{ t.size_normalized }}</b></p><p class="muted" style="margin:0">{{ t.size_human or "" }}</p>{% endif %}
+  {% if t.age_years is not none %}<p class="muted" style="margin:2px 0">DOT {{ t.dot_code or "" }} · {{ "%.1f"|format(t.age_years) }} años</p>{% endif %}
+  {% if t.min_mm is none and not t.size_normalized %}<p class="muted">Sin datos</p>{% endif %}
+  {% for z, label in zone3.items() %}{% set v = t.depths[z] %}
+  <div class="zone3"><span>{{ label }}</span>
+    <div class="bar">{% if v is not none %}<i style="width:{{ [v / 8 * 100, 100] | min }}%;background:var(--{{ 'ILLEGAL' if v < 1.6 else 'REPLACE' if v < 3 else 'PLAN' if v < 4 else 'OK' }})"></i>{% endif %}</div>
+    <span>{{ v | mm }}{% if z in t.borrowed %}*{% endif %}</span></div>{% endfor %}
+  {% if t.borrowed %}<p class="muted">* estimado a partir del surco vecino: revisar con galga.</p>{% endif %}
+</div>{% endfor %}
+</div>
+{% if m.recommendations %}<h3>Recomendaciones</h3><ul>{% for r in m.recommendations %}<li>{{ r.text_es }}</li>{% endfor %}</ul>{% endif %}
+<p class="muted">Semáforo: menos de 1,6 mm ilegal · 1,6 a 3 mm sustituir · 3 a 4 mm planificar · 4 mm o más correcto.</p>
+</section>
+
+{% if m.damages %}
+<section id="detalle" class="pb">
+<h2>Detalle de los desperfectos</h2>
+{% for d in m.damages %}{% set photos = d.overview_src or d.zoom_src %}<div class="detail{{ '' if photos else ' text-only' }}">
+  {% if photos %}
+  {% if d.overview_src %}<img src="{{ d.overview_src }}" alt="Vista general {{ d.n }}">{% else %}<div class="nophoto">Sin vista general</div>{% endif %}
+  {% if d.zoom_src %}<img src="{{ d.zoom_src }}" alt="Ampliación {{ d.n }}">{% else %}<div class="nophoto">Sin ampliación</div>{% endif %}
+  {% endif %}
+  <div><h3 style="margin:0"><span class="num">{{ d.n }}</span> {{ d.title }}</h3>
+  <p>{{ d.description or d.type_es }}</p>
+  <p><b>Estado:</b> <span class="st-{{ d.status }}"><b>{{ d.status_es }}</b></span></p>
+  {% if photos %}<p class="muted">Izquierda: vista general. Derecha: ampliación de la zona.</p>{% else %}<p class="muted">Sin foto: marcado en el diagrama del resumen.</p>{% endif %}</div>
+</div>{% endfor %}
+</section>{% endif %}
+
+<section id="conformidad" class="pb">
+<h2>Conformidad del cliente</h2>
+<p>El cliente declara haber revisado el vehículo junto al personal de Rodi Motor Services y está conforme con el estado descrito en este informe a la entrada en taller. Cualquier desperfecto no recogido aquí deberá indicarse en el apartado de observaciones antes de firmar.</p>
+<p><span class="box"></span>Conforme con el informe</p>
+<p><span class="box"></span>Conforme con observaciones (indicadas abajo)</p>
+<p class="muted"><b>Observaciones</b></p><div class="lines"><div></div><div></div><div></div></div>
+<div class="sign" style="margin-top:20px">
+{% for who in ["Cliente", "Recepción · Rodi Motor Services"] %}<div><p style="background:#f8f9fb;color:var(--ink)">{{ who }}</p><p>Nombre y apellidos</p><p>DNI / NIE</p><p>Fecha</p><p class="firma">Firma</p></div>{% endfor %}
+</div>
+</section>
+<footer class="run">Documento generado a partir de las fotos y el vídeo de inspección del vehículo. {{ m.today.strftime("%d/%m/%Y") }}</footer>
+</div></body></html>

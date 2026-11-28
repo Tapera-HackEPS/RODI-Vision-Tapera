@@ -153,6 +153,26 @@ uv run rodi-score l3 --in samples/l3 --out out/l3 --orientation inner_left
 
 Confidence per zone is `clip(0.4·quality + 0.3·(1 − spread/0.5) + 0.3·min(n,3)/3, 0, 1)`. Here `n` is the number of shots kept, and quality comes from the marker reprojection error in mm. The envelope confidence is the mean over the 3 zones, with unmeasured zones counting as 0.
 
+### Second method: a €1 coin (no printing needed)
+
+Push a €1 coin upright into a groove until it touches the bottom, against the groove wall nearest the camera, and photograph its face square-on from the side of the tyre, about a hand's width away, **with the phone at tread height** (from above, the camera sees into the groove past the wall and the depth reads low). **One photo per zone**, named by zone:
+
+```text
+in/t1_inner.jpg  in/t1_centre.jpg  in/t1_outer.jpg     # or in/t1/inner.jpg …
+```
+
+Accepted zone names: `inner`/`int`/`interior`, `centre`/`center`/`centro`/`cen`, `outer`/`ext`/`exterior` (any case). `--method auto` (default) uses the coin when every photo of a tyre is named by zone, otherwise the card. `--method coin` forces it; then unnamed `_1`, `_2`, `_3` mean inner, centre, outer.
+
+How it measures (tuned on real photos: pale ring, centre often darker than the ring, light-grey rib tops, backgrounds of the same hue):
+1. The coin is found by shape (Hough circles), confirmed by colour only relatively (the ring is yellower than the centre), then its outer rim is refined sub-pixel on radial rays. The 23.25 mm diameter gives the scale.
+2. The hidden part is where the coin's colour disappears just inside the rim; the tread line passes through the points where it stops, then is refined along the ring's colour edge. Depth = radius − distance from the centre to that line. Phone rotation and a tilted tyre do not matter.
+
+Engine `coin-1eur`. Synthetic accuracy (realistic colours, blur, noise, any rotation): worst error 0.1 mm. On the first real photos the coin and the tread line are found correctly; accuracy against a gauge is not measured yet.
+
+Reject reasons: `coin_not_found`, `coin_too_small` (radius under 100 px: get closer), `coin_tilted` (not face-on), `blurry`, `coin_not_in_groove` (no tread line across the coin), `implausible_depth` (outside 0.3–12 mm), `unreadable`.
+
+Limits: the coin must reach the groove floor (not resting on a wear bar), and the rib in front must be the tread surface. On a mounted tyre the inner groove is seen past the other ribs, which can read deeper if the crown is curved; with a loose tyre, shoot each groove from its own side. The coin has its own calibration: `--coin-calib FILE` or `COIN_CALIB_PATH`.
+
 ### Calibration
 
 Depths are corrected as `a·raw + b` (clamped at 0). The calibration is looked up in this order:
@@ -188,3 +208,11 @@ inner    MAE=0.000 bias=+0.000 max=0.000 <=0.5mm=100.0% <=1.0mm=100.0% n=2 missi
 calibration fit-offset-n6: a=1.0000 b=-0.0133 (n=6) -> calibration.json
 LOO MAE before (identity on raw)=0.013 after=0.008
 ```
+
+### `eval_l5`: video damage detection against annotated sheets
+
+```
+uv run python -m rodi_score.eval_l5 --videos DIR --truth truth.json --allow-external-ai
+```
+
+`truth.json` maps each video file to its annotated damages, each with the zone ids that count as a hit: `{"car.mp4": [{"zones": ["rear_bumper", "tailgate"], "note": "…"}]}`. The tool runs the same pipeline as the app (sharpest frame per half second, the whole walkaround in one provider call) and prints, per video, found/annotated, extra detections and every detection with time, zone, type and confidence, then the total recall and precision. Without `--allow-external-ai` (and `PROVIDER=gemini`, `GEMINI_API_KEY`) nothing leaves the machine and it exits with code 2. A truth file built from RODI's sheets is RODI data: keep it out of git.

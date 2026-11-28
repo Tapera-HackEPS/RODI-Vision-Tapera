@@ -141,6 +141,12 @@ def measure_tread(
             shots.append(_measure_shot(name, img, calib, orientation))
         except Exception as e:  # noqa: BLE001 - one bad shot must not sink the tyre
             shots.append(_Shot(ImageDiag(file=name, used=False, reject_reason=f"processing_error:{type(e).__name__}")))
+    return assemble(shots, calib, orientation, element_id, t0, ENGINE)
+
+
+def assemble(shots: list[_Shot], calib: Calibration, orientation: str, element_id: str,
+             t0: float, engine: str) -> Envelope[L3Result]:
+    """Per-zone fusion, calibration and verdict, shared by the card and coin methods."""
     diags = [s.diag for s in shots]
     used = [s for s in shots if s.diag.used]
     warnings = [f"{s.diag.file}: retake ({s.diag.reject_reason})" for s in shots if not s.diag.used]
@@ -209,6 +215,6 @@ def measure_tread(
         result=result,
         confidence=round(sum(conf.values()) / 3, 3),
         warnings=_unique(warnings),
-        engine=ENGINE,
+        engine=engine,
         processing_ms=ms(),
     )

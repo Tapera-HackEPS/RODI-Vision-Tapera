@@ -25,6 +25,9 @@ class TyreState(BaseModel):
     depth_mm: dict[Zone, float | None] = Field(default_factory=dict)
     age_years: float | None = None
     size_normalized: str | None = None
+    # Zones whose value is a neighbour's groove (L3 R23): ignored for min/edges,
+    # and the light is capped at PLAN because the zone was not really measured.
+    borrowed_zones: list[Zone] = Field(default_factory=list)
 
 
 class TyreVerdict(BaseModel):
@@ -94,7 +97,8 @@ TEXTS: dict[str, tuple[str, str]] = {
 
 
 def _depths(t: TyreState) -> list[float]:
-    return [v for v in t.depth_mm.values() if v is not None and math.isfinite(v)]
+    return [v for z, v in t.depth_mm.items()
+            if z not in t.borrowed_zones and v is not None and math.isfinite(v)]
 
 
 def tyre_verdict(t: TyreState) -> TyreVerdict:
@@ -104,8 +108,14 @@ def tyre_verdict(t: TyreState) -> TyreVerdict:
                            reasons=["no depth measured"])
     m = min(ds)
     light = traffic_light(m)
-    return TyreVerdict(position=t.position, min_mm=m, light=light,
-                       reasons=[f"min depth {m:.1f} mm -> {light}"])
+    reasons = [f"min depth {m:.1f} mm -> {light}"]
+    missing = [z for z in ("inner", "centre", "outer")
+               if z not in t.borrowed_zones and (t.depth_mm.get(z) is None or not math.isfinite(t.depth_mm[z]))]
+    unmeasured = list(t.borrowed_zones) + missing
+    if unmeasured and light == "OK":
+        light = "PLAN"
+        reasons.append(f"zones not measured ({', '.join(unmeasured)}) -> capped at PLAN")
+    return TyreVerdict(position=t.position, min_mm=m, light=light, reasons=reasons)
 
 
 def _rec(code: str, positions: list[Position]) -> Recommendation:
@@ -140,6 +150,8 @@ def recommend(tyres: list[TyreState]) -> list[Recommendation]:
     collect("PLAN_REPLACEMENT", lambda t: verdicts[t.position].light == "PLAN")
 
     def edges(t: TyreState) -> tuple[float, float, float] | None:
+        if t.borrowed_zones:
+            return None
         i, c, o = (t.depth_mm.get(z) for z in ("inner", "centre", "outer"))
         return None if i is None or c is None or o is None else (i, c, o)
 

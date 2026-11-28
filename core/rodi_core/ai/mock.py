@@ -18,5 +18,5 @@ class MockProvider:
     def read_sidewall(self, img: bytes) -> dict:
         return dict(self._sidewall) if self._sidewall is not None else _load("sidewall.json")
 
-    def detect_damage(self, frames: list[bytes], hints: list[str]) -> dict:
+    def detect_damage(self, frames: list[bytes], hints: list[str], labels: list[str] | None = None) -> dict:
         return dict(self._damage) if self._damage is not None else _load("damage.json")
