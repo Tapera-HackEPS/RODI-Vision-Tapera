@@ -30,3 +30,13 @@ def test_l3_roundtrip():
                  per_zone_confidence={}, per_zone_spread_mm={}, images=[], calibration=Calibration(),
                  orientation="unknown")
     assert L3Result.model_validate_json(r.model_dump_json()) == r
+
+
+def test_write_envelope_rejects_path_traversal(tmp_path):
+    import pytest
+
+    for bad in ("../x", "a/b"):
+        env = Envelope[L1Result](level=1, element_id=bad, status="failed", result=None,
+                                 confidence=0.0, warnings=[], engine="regex", processing_ms=1)
+        with pytest.raises(ValueError):
+            write_envelope(env, tmp_path)

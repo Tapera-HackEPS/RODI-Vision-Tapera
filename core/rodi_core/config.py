@@ -8,7 +8,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+    model_config = SettingsConfigDict(env_file="infra/.env", extra="ignore")
 
     allow_external_ai: bool = False
     provider: Literal["none", "mock", "gemini"] = "none"

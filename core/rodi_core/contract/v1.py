@@ -109,6 +109,9 @@ class Envelope(BaseModel, Generic[T]):
 
 def write_envelope(env: Envelope, out_dir: Path) -> Path:
     """Write `<element_id>.json`; nulls kept, aliases used."""
+    eid = env.element_id
+    if not eid or "/" in eid or "\\" in eid or eid in (".", ".."):
+        raise ValueError(f"unsafe element_id: {eid!r}")
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     path = out_dir / f"{env.element_id}.json"
