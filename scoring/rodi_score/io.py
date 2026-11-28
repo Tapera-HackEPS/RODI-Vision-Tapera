@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 import csv
+import hashlib
 import json
+import re
 import sys
 from collections.abc import Callable, Iterator
 from pathlib import Path
@@ -14,35 +16,57 @@ def _warn(msg: str) -> None:
     print(f"warning: {msg}", file=sys.stderr)
 
 
+_UNSAFE_CHARS = re.compile(r"[^A-Za-z0-9._-]")
+MAX_NAME = 100
+
+
+def safe_filename(element_id: str) -> str:
+    """Filesystem-safe stem for an element id; identity when already safe."""
+    safe = _UNSAFE_CHARS.sub("_", element_id)
+    if safe in ("", ".", ".."):
+        safe = "_"
+    if len(safe) > MAX_NAME:
+        digest = hashlib.sha1(element_id.encode("utf-8", "replace")).hexdigest()[:8]
+        safe = f"{safe[:MAX_NAME]}-{digest}"
+    return safe
+
+
 def iter_l1_inputs(directory: Path) -> Iterator[tuple[str, str]]:
     """Yield (element_id, text) from *.txt (stem = id), *.csv (id,text) and *.jsonl."""
     directory = Path(directory)
     for path in sorted(directory.iterdir()):
         if not path.is_file():
             continue
-        suffix = path.suffix.lower()
-        if suffix == ".txt":
-            yield path.stem, path.read_text(encoding="utf-8", errors="replace").strip()
-        elif suffix == ".csv":
-            with path.open(newline="", encoding="utf-8", errors="replace") as fh:
-                for n, row in enumerate(csv.DictReader(fh), start=2):
-                    eid = (row.get("id") or "").strip()
-                    if not eid:
-                        _warn(f"{path.name} line {n}: missing id, skipped")
-                        continue
-                    yield eid, row.get("text") or ""
-        elif suffix == ".jsonl":
-            with path.open(encoding="utf-8", errors="replace") as fh:
-                for n, line in enumerate(fh, start=1):
-                    if not line.strip():
-                        continue
-                    try:
-                        obj = json.loads(line)
-                        eid, text = str(obj["id"]), obj.get("text") or ""
-                    except (ValueError, KeyError, TypeError, AttributeError):
-                        _warn(f"{path.name} line {n}: invalid record, skipped")
-                        continue
-                    yield eid, str(text)
+        try:
+            yield from _iter_file(path)
+        except (csv.Error, UnicodeError, OSError) as e:
+            _warn(f"{path.name}: unreadable ({type(e).__name__}: {e}), rest of file skipped")
+
+
+def _iter_file(path: Path) -> Iterator[tuple[str, str]]:
+    suffix = path.suffix.lower()
+    if suffix == ".txt":
+        yield path.stem, path.read_text(encoding="utf-8-sig", errors="replace").strip()
+    elif suffix == ".csv":
+        with path.open(newline="", encoding="utf-8-sig", errors="replace") as fh:
+            for n, row in enumerate(csv.DictReader(fh), start=2):
+                eid = (row.get("id") or "").strip()
+                if not eid:
+                    _warn(f"{path.name} line {n}: missing id, skipped")
+                    continue
+                yield eid, row.get("text") or ""
+    elif suffix == ".jsonl":
+        with path.open(encoding="utf-8-sig", errors="replace") as fh:
+            for n, line in enumerate(fh, start=1):
+                if not line.strip():
+                    continue
+                try:
+                    obj = json.loads(line)
+                    eid, text = str(obj["id"]), obj.get("text") or ""
+                except (ValueError, KeyError, TypeError, AttributeError):
+                    _warn(f"{path.name} line {n}: invalid record, skipped")
+                    continue
+                yield eid, str(text)
 
 
 def run_safely(
