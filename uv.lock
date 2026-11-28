@@ -1115,6 +1115,7 @@ version = "0.1.0"
 source = { editable = "core" }
 dependencies = [
     { name = "google-genai" },
+    { name = "jinja2" },
     { name = "numpy" },
     { name = "opencv-contrib-python-headless" },
     { name = "pillow" },
@@ -1133,6 +1134,7 @@ paddle = [
 [package.metadata]
 requires-dist = [
     { name = "google-genai", specifier = ">=3.6.1" },
+    { name = "jinja2", specifier = ">=3" },
     { name = "numpy" },
     { name = "opencv-contrib-python-headless" },
     { name = "paddleocr", marker = "extra == 'paddle'", specifier = "==2.10.0" },

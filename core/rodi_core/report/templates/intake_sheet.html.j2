@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ficha de entrada {{ m.inspection.plate or "" }}</title>{% include "_style.html.j2" %}</head>
+<body><div class="page">
+<div class="running"><b>FICHA DE ENTRADA</b><span>{{ m.inspection.plate or "—" }} · {{ m.inspection.date.strftime("%d/%m/%Y") }}</span></div>
+<h1>Ficha de entrada</h1>
+<p class="sub">{{ m.inspection.make_model or "Vehículo" }}{% if m.inspection.colour %} ({{ m.inspection.colour }}){% endif %} · Matrícula {{ m.inspection.plate or "—" }}</p>
+<h2>Neumáticos</h2>
+<table><tr><th>Pos.</th><th>Medida</th><th>DOT</th><th>Int.</th><th>Centro</th><th>Ext.</th><th>Estado</th></tr>
+{% for t in m.tyres %}<tr><td>{{ t.position }}</td><td>{{ t.size_normalized or "—" }}</td>
+<td>{{ t.dot_code or "—" }}{% if t.age_years is not none %} ({{ "%.1f"|format(t.age_years) }} a){% endif %}</td>
+{% for z in zone3 %}<td>{{ t.depths[z] | mm }}{% if z in t.borrowed %}*{% endif %}</td>{% endfor %}
+<td>{% if t.light %}<span class="light {{ t.light }}">{{ t.light_es }}</span>{% else %}Sin datos{% endif %}</td></tr>{% endfor %}
+</table>
+{% if m.recommendations %}<ul>{% for r in m.recommendations %}<li>{{ r.text_es }}</li>{% endfor %}</ul>{% endif %}
+<h2>Desperfectos detectados</h2>
+{% if m.damages %}
+<table><tr><th>#</th><th>Zona</th><th>Desperfecto</th><th>Seguridad</th><th>Dónde se ve</th><th>Estado</th></tr>
+{% for d in m.damages %}<tr><td>{{ d.n }}</td><td>{{ d.title }}</td><td>{{ d.description or d.type_es }}</td>
+<td>{{ d.confidence_es or "—" }}</td><td>{{ d.when or "—" }}</td><td class="st-{{ d.status }}">{{ d.status_es }}</td></tr>{% endfor %}
+</table>{% else %}<p>Sin desperfectos registrados.</p>{% endif %}
+{% if m.clean_groups %}<p class="muted">Sin daños apreciables en: {{ m.clean_groups | join_es }}.</p>{% endif %}
+</div></body></html>

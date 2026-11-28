@@ -6,7 +6,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.db import make_engine
-from app.routers import inspections, tread, tyres
+from app.routers import damages, inspections, reports, tread, tyres
 from app.settings import ApiSettings
 
 
@@ -31,4 +31,6 @@ def create_app(settings: ApiSettings | None = None) -> FastAPI:
     app.include_router(inspections.router)
     app.include_router(tyres.router)
     app.include_router(tread.router)
+    app.include_router(damages.router)
+    app.include_router(reports.router)
     return app
