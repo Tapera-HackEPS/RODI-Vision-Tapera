@@ -12,4 +12,3 @@ class ApiSettings(BaseSettings):
     media_dir: Path = Path("media")
     max_upload_mb: int = 15
     cors_origins: list[str] = ["http://localhost:5173"]
-    ocr_engine: str = "rapid"
