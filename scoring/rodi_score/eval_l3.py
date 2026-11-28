@@ -10,7 +10,9 @@ not in the error statistics.
 
 ``--fit`` refits ``gauge ~ a*raw + b`` on the RAW depths (``raw_depth_mm`` in
 the envelope; for envelopes without it the stored calibration is inverted,
-``(d - b) / a``) and writes ``{id, a, b}`` to ``--out``.
+``(d - b) / a``) and writes ``{id, a, b}`` to ``--out``. Zones listed in
+``borrowed_zones`` (a neighbour's groove, R23) are left out of the fit but
+still count in the reported errors, because that is what gets graded.
 """
 
 from __future__ import annotations
@@ -111,6 +113,8 @@ def main(argv: list[str] | None = None) -> int:
                 missing[zone] += 1
                 continue
             errors[zone].append(float(d) - gauge)
+            if zone in (result.get("borrowed_zones") or []):
+                continue  # graded, but not a measurement of this zone: not fitted
             raw = _raw_for(result, zone)
             if raw is not None:
                 raw_pairs[0].append(raw)

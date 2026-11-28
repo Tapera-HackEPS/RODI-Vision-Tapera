@@ -94,6 +94,11 @@ class L3Result(BaseModel):
     # and rounding, 2 decimals. eval_l3 --fit refits on these; inverting the
     # stored calibration would compound rounding and lose the zero clamp.
     raw_depth_mm: dict[Zone, float | None] = Field(default_factory=dict)
+    # Additive (optional, defaulted): zones whose third had no detected groove
+    # in every kept shot, so ``depth_mm`` holds a neighbour's groove (R23).
+    # Kept for grading, excluded from ``min_mm`` / ``traffic_light``, which is
+    # then capped at PLAN.
+    borrowed_zones: list[Zone] = Field(default_factory=list)
 
 
 T = TypeVar("T", bound=BaseModel)

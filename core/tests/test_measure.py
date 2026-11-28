@@ -244,3 +244,82 @@ def test_assign_zones_detail_reports_borrowed():
 
     vals, borrowed, _ = _assign_zones_detail([Groove(100, 8, 6.0), Groove(200, 8, 4.0)], SPAN, "inner_left")
     assert borrowed == {"centre"} and vals["inner"] == 6.0 and vals["outer"] == 4.0
+
+
+# --- final review: borrowed zones never improve the verdict (R23, R24) ------
+
+BORROW_WARN = "outer third: no groove detected — check by hand, possible wear below 0.8 mm"
+
+
+def test_shoulder_wear_detail_borrows_outer():
+    from rodi_core.tread.zones import _assign_zones_detail
+
+    # outer groove is 0.7 mm: below MIN_DEPTH_MM, so it is never detected
+    vals, borrowed, _ = _assign_zones_detail([Groove(100, 8, 6.0), Groove(150, 8, 6.1)], SPAN, "inner_left")
+    assert borrowed == {"outer"} and vals["outer"] == 6.1
+
+
+def test_shoulder_wear_is_not_ok():
+    img = render_scene([6.0, 6.1, 0.7], [100, 150, 200])[0]
+    e = measure_tread([("a.jpg", img)], Calibration(), orientation="inner_left")
+    r = e.result
+    assert r.borrowed_zones == ["outer"]
+    assert r.depth_mm["outer"] is not None  # still graded
+    assert r.traffic_light != "OK" and r.traffic_light == "PLAN"
+    assert BORROW_WARN in e.warnings
+
+
+def _fake_shots(monkeypatch, raw, substituted=frozenset()):
+    from rodi_core.contract.v1 import ImageDiag
+    from rodi_core.tread import measure
+
+    def fake(name, img, calib, orientation):
+        return measure._Shot(ImageDiag(file=name, used=True), dict(raw), set(substituted), 1.0, [])
+
+    monkeypatch.setattr(measure, "_measure_shot", fake)
+
+
+@pytest.mark.parametrize("raw, light, shown", [(2.96, "REPLACE", 3.0), (1.56, "ILLEGAL", 1.6), (3.96, "PLAN", 4.0)])
+def test_light_from_unrounded_depth(monkeypatch, raw, light, shown):
+    _fake_shots(monkeypatch, {"inner": 6.0, "centre": 5.0, "outer": raw})
+    e = measure_tread([("a.jpg", None)], Calibration(), orientation="inner_left")
+    assert e.result.traffic_light == light and e.result.min_mm == shown
+    assert e.result.depth_mm["outer"] == shown and e.result.borrowed_zones == []
+
+
+def test_light_from_unrounded_calibrated_depth(monkeypatch):
+    _fake_shots(monkeypatch, {"inner": 6.0, "centre": 5.0, "outer": 3.26})
+    e = measure_tread([("a.jpg", None)], Calibration(id="t", a=1.0, b=-0.3), orientation="inner_left")
+    assert e.result.traffic_light == "REPLACE" and e.result.min_mm == 3.0
+
+
+def test_borrowed_zone_excluded_from_light_and_caps_at_plan(monkeypatch):
+    # the borrowed value is shallow, but it is a neighbour's groove: excluded;
+    # the light is still capped at PLAN because the outer third is unknown.
+    _fake_shots(monkeypatch, {"inner": 6.0, "centre": 5.0, "outer": 2.0}, {"outer"})
+    e = measure_tread([("a.jpg", None)], Calibration(), orientation="inner_left")
+    r = e.result
+    assert r.borrowed_zones == ["outer"] and r.depth_mm["outer"] == 2.0
+    assert r.traffic_light == "PLAN" and r.min_mm == 5.0
+    assert BORROW_WARN in e.warnings
+
+
+def test_borrowed_cap_never_improves_a_worse_light(monkeypatch):
+    _fake_shots(monkeypatch, {"inner": 1.2, "centre": 5.0, "outer": 6.0}, {"outer"})
+    e = measure_tread([("a.jpg", None)], Calibration(), orientation="inner_left")
+    assert e.result.traffic_light == "ILLEGAL"
+
+
+def test_zone_borrowed_in_only_some_shots_is_not_borrowed(monkeypatch):
+    from rodi_core.contract.v1 import ImageDiag
+    from rodi_core.tread import measure
+
+    subs = iter([{"outer"}, set()])
+
+    def fake(name, img, calib, orientation):
+        return measure._Shot(ImageDiag(file=name, used=True), {"inner": 6.0, "centre": 5.0, "outer": 4.5},
+                             next(subs), 1.0, [])
+
+    monkeypatch.setattr(measure, "_measure_shot", fake)
+    e = measure_tread([("a.jpg", None), ("b.jpg", None)], Calibration(), orientation="inner_left")
+    assert e.result.borrowed_zones == [] and e.result.traffic_light == "OK"

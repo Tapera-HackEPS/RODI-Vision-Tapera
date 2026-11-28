@@ -4,8 +4,9 @@ from rodi_core.contract.v1 import Calibration, Envelope, L3Result, write_envelop
 from rodi_score import eval_l3
 
 
-def _pred(out, eid, depth, raw=None, calib=None):
-    r = L3Result(depth_mm=depth, raw_depth_mm=raw or {}, calibration=calib or Calibration())
+def _pred(out, eid, depth, raw=None, calib=None, borrowed=None):
+    r = L3Result(depth_mm=depth, raw_depth_mm=raw or {}, calibration=calib or Calibration(),
+                 borrowed_zones=borrowed or [])
     env = Envelope[L3Result](level=3, element_id=eid, status="ok", result=r, confidence=0.9,
                              engine="aruco-profile", processing_ms=1)
     write_envelope(env, out)
@@ -66,3 +67,19 @@ def test_eval_l3_fit_requires_out(tmp_path, capsys):
     g = tmp_path / "g.csv"
     _gauge(g, [])
     assert eval_l3.main(["--pred", str(pred), "--gauge", str(g), "--fit"]) != 0
+
+
+def test_eval_l3_fit_excludes_borrowed_but_mae_includes_them(tmp_path, capsys):
+    pred = tmp_path / "pred"
+    # t1 outer is borrowed (a neighbour's groove): way off the gauge. It must
+    # still count in the graded MAE, but must not drag the calibration fit.
+    _pred(pred, "t1", {"inner": 5.0, "centre": 4.0, "outer": 4.0},
+          raw={"inner": 5.0, "centre": 4.0, "outer": 4.0}, borrowed=["outer"])
+    g = tmp_path / "g.csv"
+    _gauge(g, [("t1", "inner", 4.5), ("t1", "centre", 3.5), ("t1", "outer", 1.0)])
+    cal = tmp_path / "cal.json"
+    assert eval_l3.main(["--pred", str(pred), "--gauge", str(g), "--fit", "--out", str(cal)]) == 0
+    c = json.loads(cal.read_text())
+    assert c["id"] == "fit-offset-n2" and abs(c["b"] + 0.5) < 1e-6
+    overall = next(line for line in capsys.readouterr().out.splitlines() if line.startswith("overall"))
+    assert "n=3" in overall and "MAE=1.333" in overall  # (0.5 + 0.5 + 3.0) / 3

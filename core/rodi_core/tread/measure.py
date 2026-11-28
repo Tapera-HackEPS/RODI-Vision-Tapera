@@ -6,8 +6,14 @@ profile -> grooves -> profile checks (R17) -> zones. A rejected shot keeps a
 
 Across shots, per zone: median, drop readings > OUTLIER_MM from it, median of
 the rest; spread = MAD of the kept readings. Then calibrate the RAW value,
-clamp at 0, round to 0.1 mm. ``min_mm`` / ``traffic_light`` come from the
-rounded depths. No NaN/inf ever reaches the result.
+clamp at 0, round to 0.1 mm. No NaN/inf ever reaches the result.
+
+Verdict (R23, R24): a zone whose every kept reading was borrowed from the
+nearest groove (its third had none; grooves under 0.8 mm are invisible) keeps
+its value in ``depth_mm`` for grading but is listed in ``borrowed_zones`` and
+left out of the verdict. ``traffic_light`` comes from the min of the UNROUNDED
+calibrated depths of the other zones (``min_mm`` is that min, rounded), and if
+any zone is borrowed it is capped at PLAN with a "check by hand" warning.
 
 Confidence per zone (brief):
 ``clip(0.4*quality + 0.3*(1 - spread/0.5) + 0.3*min(n,3)/3, 0, 1)``
@@ -47,6 +53,8 @@ SPREAD_SCALE_MM = 0.5
 MIN_GROOVES, MAX_GROOVES = 2, 6
 EDGE_BAND_MM = 0.5  # rubber within this of the ROI's usable edges = clipped tread
 BORROWED_FACTOR = 0.5  # R19: a zone read only from a neighbour's groove
+LIGHT_ORDER = ("ILLEGAL", "REPLACE", "PLAN", "OK")
+BORROWED_CAP = "PLAN"  # R23: an unseen third may hide wear below 0.8 mm
 
 
 @dataclass
@@ -147,6 +155,8 @@ def measure_tread(
         warnings += s.warnings
     depth: dict[Zone, float | None] = {}
     raw_out: dict[Zone, float | None] = {}
+    cal_out: dict[Zone, float] = {}  # unrounded calibrated depths (R24)
+    borrowed: list[Zone] = []
     conf: dict[Zone, float] = {}
     spread_out: dict[Zone, float] = {}
     for z in ZONES:
@@ -165,24 +175,32 @@ def measure_tread(
         q = statistics.fmean(readings[i][0].quality for i in kept)
         raw_out[z] = round(value, 2)
         depth[z] = round(cal, 1)
+        cal_out[z] = cal
         spread_out[z] = round(spread, 3)
         conf[z] = _confidence(q, spread, len(kept))
         if all(z in readings[i][0].substituted for i in kept):
             conf[z] = round(conf[z] * BORROWED_FACTOR, 3)
+            borrowed.append(z)
+            warnings.append(f"{z} third: no groove detected — check by hand, possible wear below 0.8 mm")
 
     measured = [d for d in depth.values() if d is not None]
-    min_mm = min(measured) if measured else None
     status = "ok" if len(measured) == 3 else "partial" if measured else "failed"
+    seen = [v for z, v in cal_out.items() if z not in borrowed]
+    min_cal = min(seen) if seen else None
+    light = traffic_light(min_cal) if min_cal is not None else None
+    if light is not None and borrowed and LIGHT_ORDER.index(light) > LIGHT_ORDER.index(BORROWED_CAP):
+        light = BORROWED_CAP
     result = L3Result(
         depth_mm=depth,
-        min_mm=min_mm,
-        traffic_light=traffic_light(min_mm) if min_mm is not None else None,
+        min_mm=round(min_cal, 1) if min_cal is not None else None,
+        traffic_light=light,
         per_zone_confidence=conf,
         per_zone_spread_mm=spread_out,
         images=diags,
         calibration=calib,
         orientation=orientation,
         raw_depth_mm=raw_out,
+        borrowed_zones=borrowed,
     )
     return Envelope[L3Result](
         level=3,
