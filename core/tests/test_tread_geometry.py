@@ -1,5 +1,6 @@
 import time
 
+import cv2
 import numpy as np
 import pytest
 
@@ -128,15 +129,49 @@ def test_default_blur_passes_gate(H):
 
 def test_blurry_tilted_rejected():
     img, _ = render_scene([6, 5, 4], [100, 150, 200], H=H_TILT, blur=9.0)
-    pose = detect_card(img)
-    if pose is not None:  # the detector may already give up on a very blurred card
-        assert "blurry" in check_quality(img, pose)
+    pose = detect_card(img)  # may be None: the detector can give up on a very blurred card
+    assert set(check_quality(img, pose)) & {"card_not_found", "blurry"}
 
 
 def test_blur_5_tilted_rejected_as_blurry():
-    # measured: sharpness ~31 (< 40) and depth error ~0.13 mm if it were accepted
+    # measured: edge sigma ~4.6 px (> 3.75) and depth error ~0.13 mm if it were accepted
     img, _ = render_scene([6, 5, 4], [100, 150, 200], H=H_TILT, blur=5.0)
     assert "blurry" in check_quality(img, detect_card(img))
+
+
+def _contrast(img, k):
+    f = img.astype(np.float32)
+    m = f.mean()
+    return np.clip(m + k * (f - m), 0, 255).round().astype(np.uint8)
+
+
+def _unsharp(img, amount=1.5, sigma=2.0):
+    f = img.astype(np.float32)
+    return np.clip(f + amount * (f - cv2.GaussianBlur(f, (0, 0), sigma)), 0, 255).round().astype(np.uint8)
+
+
+@pytest.mark.parametrize("H", [None, H_TILT], ids=["flat", "tilted"])
+@pytest.mark.parametrize("k", [0.4, 0.25])
+def test_low_contrast_not_blurry(H, k):
+    img, _ = render_scene([6, 5, 4], [100, 150, 200], H=H)
+    img = _contrast(img, k)
+    pose = detect_card(img)
+    assert pose is not None
+    assert "blurry" not in check_quality(img, pose)
+
+
+@pytest.mark.parametrize("H", [None, H_TILT], ids=["flat", "tilted"])
+def test_blur_5_with_unsharp_mask_is_blurry(H):
+    img, _ = render_scene([6, 5, 4], [100, 150, 200], H=H, blur=5.0)
+    img = _unsharp(img)
+    assert "blurry" in check_quality(img, detect_card(img))
+
+
+@pytest.mark.parametrize("H", [None, H_TILT], ids=["flat", "tilted"])
+def test_sharpened_default_still_passes(H):
+    img, _ = render_scene([6, 5, 4], [100, 150, 200], H=H)
+    img = _unsharp(img)
+    assert check_quality(img, detect_card(img)) == []
 
 
 # --- profile / grooves -------------------------------------------------------
