@@ -1,7 +1,9 @@
 import { Route, Routes, useParams } from "react-router-dom";
 import type { Position } from "../../api/types";
 import { Header } from "../../app/Header";
+import { DamageStep } from "./DamageStep";
 import { InspectionHub } from "./InspectionHub";
+import { ReportStep } from "./ReportStep";
 import { Start } from "./Start";
 import { TyreStep } from "./TyreStep";
 
@@ -15,6 +17,16 @@ function TyreRoute() {
   return <TyreStep key={`${id}-${pos}`} inspectionId={id} position={pos as Position} />;
 }
 
+function DamageRoute() {
+  const { id = "" } = useParams();
+  return <DamageStep inspectionId={id} />;
+}
+
+function ReportRoute() {
+  const { id = "" } = useParams();
+  return <ReportStep inspectionId={id} />;
+}
+
 export default function MobileApp() {
   return (
     <>
@@ -23,6 +35,8 @@ export default function MobileApp() {
         <Route index element={<Start />} />
         <Route path="inspections/:id" element={<HubRoute />} />
         <Route path="inspections/:id/tyres/:pos" element={<TyreRoute />} />
+        <Route path="inspections/:id/damages" element={<DamageRoute />} />
+        <Route path="inspections/:id/report" element={<ReportRoute />} />
       </Routes>
     </>
   );

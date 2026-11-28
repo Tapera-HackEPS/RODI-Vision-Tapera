@@ -71,3 +71,18 @@ label { display: block; font-weight: 600; font-size: .9rem; margin: 12px 0 4px; 
 .hub-tyre.half { border-color: var(--asphalt); }
 .hub-tyre.ILLEGAL { border-color: var(--ILLEGAL); background: #fdecee; } .hub-tyre.REPLACE { border-color: var(--REPLACE); background: #fff3e8; }
 .hub-tyre.PLAN { border-color: var(--PLAN); background: #fff9e0; } .hub-tyre.OK { border-color: var(--OK); background: #edf7ee; }
+.diagram svg { display: block; width: 100%; max-width: 300px; margin: 0 auto; height: auto; }
+.diagram .zones > * { transition: fill .15s; }
+.diagram.tappable .zones > * { cursor: pointer; }
+.diagram .zones > .confirmed { fill: #f6c4cb; stroke: var(--brand-red); stroke-width: 2; }
+.diagram .zones > .suggested { fill: #fbeab3; stroke: var(--pending); stroke-width: 2; stroke-dasharray: 4 2; }
+.diagram .zones > .selected { stroke: var(--asphalt); stroke-width: 3; }
+.diagram .zones > :focus-visible { outline: none; stroke: var(--asphalt); stroke-width: 3; }
+.sheet-backdrop { position: fixed; inset: 0; z-index: 30; background: rgba(27, 31, 36, .45); display: flex; align-items: flex-end; justify-content: center; }
+.sheet { width: 100%; max-width: 560px; max-height: 88vh; overflow: auto; background: var(--paper); border-radius: 18px 18px 0 0;
+  padding: 18px 16px; padding-bottom: max(18px, env(safe-area-inset-bottom)); animation: up .18s ease-out; }
+@keyframes up { from { transform: translateY(24px); opacity: .6; } }
+@media (prefers-reduced-motion: reduce) { .sheet { animation: none; } }
+.damage-list { list-style: none; padding: 0; margin: 0; } .damage-list li + li { margin-top: 10px; }
+.pending-tag { display: inline-block; margin-top: 6px; color: var(--pending); font-weight: 600; font-size: .9rem; }
+.report-preview { width: 100%; height: 420px; border: 1px solid var(--line); border-radius: var(--r); background: #fff; }
