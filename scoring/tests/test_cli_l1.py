@@ -1,4 +1,7 @@
 import json
+import os
+
+import pytest
 
 from rodi_score.cli import main
 
@@ -87,3 +90,31 @@ def test_csv_error_isolated(tmp_path, capsys):
     assert main(["l1", "--in", str(i), "--out", str(o), "--today", "2026-11-28"]) == 0
     assert (o / "b.json").exists()
     assert "a.csv" in capsys.readouterr().err
+
+
+# --- final review: unwritable --out is a broken environment (R25) -----------
+
+@pytest.mark.parametrize("level", ["l1", "l3"])
+def test_unwritable_out_exits_1(tmp_path, capsys, monkeypatch, level):
+    if hasattr(os, "geteuid") and os.geteuid() == 0:
+        pytest.skip("root ignores directory permissions")
+    monkeypatch.delenv("CALIB_PATH", raising=False)
+    i, o = tmp_path / "in", tmp_path / "out"
+    i.mkdir()
+    o.mkdir()
+    (i / "a.txt").write_text("205/55 R16 91V DOT XXXX 3423")
+    o.chmod(0o500)
+    try:
+        assert main([level, "--in", str(i), "--out", str(o), "--today", "2026-11-28"]) == 1
+    finally:
+        o.chmod(0o700)
+    assert "not writable" in capsys.readouterr().err
+    assert list(o.iterdir()) == []
+
+
+def test_out_dir_created_with_parents(tmp_path):
+    i, o = tmp_path / "in", tmp_path / "a" / "b" / "out"
+    i.mkdir()
+    (i / "a.txt").write_text("205/55 R16 91V")
+    assert main(["l1", "--in", str(i), "--out", str(o), "--today", "2026-11-28"]) == 0
+    assert [p.name for p in o.iterdir()] == ["a.json"]

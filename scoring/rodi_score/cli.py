@@ -5,12 +5,14 @@ import argparse
 import json
 import os
 import sys
+import tempfile
 from collections import Counter
 from datetime import date
 from pathlib import Path
 
-from rodi_core.contract.v1 import Envelope, write_envelope
+from rodi_core.contract.v1 import Calibration, Envelope, ImageDiag, L3Result, write_envelope
 from rodi_core.ocr import get_ocr_engine, read_sidewall
+from rodi_core.tread import fallback
 from rodi_core.tread.calibrate import load_calibration
 from rodi_core.tread.measure import measure_tread
 from rodi_core.tread.zones import ORIENTATIONS
@@ -161,6 +163,18 @@ def _l3_calibration(calib_arg: Path | None):
     return load_calibration(path)
 
 
+def _measure_l3(shots: list, calib: Calibration, orientation: str, eid: str) -> Envelope[L3Result]:
+    """measure_tread, but an internal error still yields an L3Result (R6):
+    the all-null fallback, engine "fallback", class name only in the warning."""
+    try:
+        return measure_tread(shots, calib, orientation, element_id=eid)
+    except Exception as e:  # noqa: BLE001 - the CLI must never crash on bad input
+        diags = [ImageDiag(file=name, used=False, reject_reason="internal_error") for name, _ in shots]
+        return fallback.fallback_envelope(
+            diags, calib, orientation, [f"internal_error: {type(e).__name__}"], eid, 0
+        )
+
+
 def _run_l3(in_dir: Path, out_dir: Path, calib_arg: Path | None, orientation: str) -> int:
     try:
         calib = _l3_calibration(calib_arg)
@@ -172,7 +186,7 @@ def _run_l3(in_dir: Path, out_dir: Path, calib_arg: Path | None, orientation: st
         shots = [(p.name, load_image(p)) for p in paths]  # None -> "unreadable" shot
         env = run_safely(
             eid,
-            lambda s=shots, e=eid: measure_tread(s, calib, orientation, element_id=e),
+            lambda s=shots, e=eid: _measure_l3(s, calib, orientation, e),
             level=3,
             engine="aruco-profile",
         )
@@ -185,29 +199,30 @@ def _run_l1(in_dir: Path, out_dir: Path, today: date) -> int:
     counts: Counter[str] = Counter()
     for eid, text in iter_l1_inputs(in_dir):
         env = run_safely(eid, lambda t=text: parse_sidewall_text(t, today), level=1, engine="regex")
-        try:
-            safe = safe_filename(eid)
-            if safe == eid:
-                write_envelope(env, out_dir)
-            else:
-                _write_sanitised(env, safe, out_dir)
-        except (ValueError, OSError) as e:
-            print(f"warning: could not write element {safe_filename(eid)!r}: {e}", file=sys.stderr)
-            counts["failed"] += 1
-            continue
-        counts[env.status] += 1
-    print(
-        f"{sum(counts.values())} elements: ok={counts['ok']}, "
-        f"partial={counts['partial']}, failed={counts['failed']}",
-        file=sys.stderr,
-    )
+        _emit(env, eid, out_dir, counts)
+    _summary(counts)
     return 0
+
+
+def _check_out_dir(out_dir: Path) -> str | None:
+    """Create ``out_dir`` and prove it is writable (R25); an error message or None."""
+    try:
+        out_dir.mkdir(parents=True, exist_ok=True)
+        with tempfile.NamedTemporaryFile(dir=out_dir, prefix=".rodi-write-probe-"):
+            pass
+    except OSError as e:
+        return f"output directory not writable: {out_dir} ({e.strerror or type(e).__name__})"
+    return None
 
 
 def main(argv: list[str] | None = None) -> int:
     args = _build_parser().parse_args(argv)
     if not args.in_dir.is_dir():
         print(f"error: input directory not found: {args.in_dir}", file=sys.stderr)
+        return 1
+    err = _check_out_dir(args.out_dir)
+    if err:
+        print(f"error: {err}", file=sys.stderr)
         return 1
     today = args.today or date.today()
     try:

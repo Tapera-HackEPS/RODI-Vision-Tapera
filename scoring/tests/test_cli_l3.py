@@ -124,3 +124,24 @@ def test_cli_l3_bad_calib_exits_1(tmp_path, capsys):
     i.mkdir()
     assert _run(i, tmp_path / "out", "--calib", str(tmp_path / "missing.json")) == 1
     assert "calibration" in capsys.readouterr().err
+
+
+def test_cli_l3_internal_error_still_returns_l3result(tmp_path, scene_png, monkeypatch):
+    import rodi_score.cli as cli
+
+    def boom(*a, **k):
+        raise RuntimeError("secret detail")
+
+    monkeypatch.setattr(cli, "measure_tread", boom)
+    i, o = tmp_path / "in", tmp_path / "out"
+    i.mkdir()
+    (i / "t1.png").write_bytes(scene_png)
+    assert _run(i, o) == 0
+    d = json.loads((o / "t1.json").read_text())
+    assert d["status"] == "failed" and d["engine"] == "fallback" and d["element_id"] == "t1"
+    r = d["result"]
+    assert r is not None and r["depth_mm"] == {"inner": None, "centre": None, "outer": None}
+    assert r["traffic_light"] is None and r["min_mm"] is None
+    assert [im["file"] for im in r["images"]] == ["t1.png"] and not r["images"][0]["used"]
+    assert "internal_error: RuntimeError" in d["warnings"]
+    assert not any("secret" in w for w in d["warnings"])
