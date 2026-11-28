@@ -27,6 +27,10 @@ ENV PATH="/app/.venv/bin:$PATH" \
     ALLOW_EXTERNAL_AI=false
 USER app
 WORKDIR /home/app
-# Pre-warm RapidOCR once so any lazily created artefacts are baked into the image.
-RUN python -c "from rodi_core.ocr.base import get_ocr_engine; get_ocr_engine('rapid')"
+# Build gate: pre-warm RapidOCR once (lazily created artefacts are baked into the
+# image), prove cv2 has the aruco module and the packaged AI fixture shipped,
+# and that the entrypoint starts. Any failure fails the build.
+RUN python -c "from rodi_core.ocr.base import get_ocr_engine; get_ocr_engine('rapid')" \
+    && python -c "import cv2; cv2.aruco.ArucoDetector; import importlib.resources as r; assert r.files('rodi_core.ai').joinpath('fixtures','sidewall.json').is_file()" \
+    && rodi-score --help
 ENTRYPOINT ["rodi-score"]

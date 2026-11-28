@@ -10,7 +10,7 @@ git config core.hooksPath .githooks   # enables the media guard
 uv run pytest core/tests
 ```
 
-The pre-commit hook rejects staged images or videos (`jpg jpeg png heic mp4 mov`) outside `assets/` and `frontend/public/`, so RODI data never reaches git.
+The pre-commit hook rejects staged images, videos or archives (`jpg jpeg png heic webp gif bmp tif tiff mp4 mov avi mkv m4v 3gp zip`, any case) outside `assets/` and `frontend/public/`, so RODI data never reaches git.
 
 ## Scoring CLI
 

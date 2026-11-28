@@ -1,6 +1,6 @@
 #!/bin/sh
-# Block media files staged outside assets/ or frontend/public/ (RODI data must stay out of git).
-bad=$(git diff --cached --name-only --diff-filter=ACMR | grep -iE '\.(jpg|jpeg|png|heic|mp4|mov)$' | grep -vE '^(assets|frontend/public)/')
+# Block media files (and zip archives) staged outside assets/ or frontend/public/ (RODI data must stay out of git).
+bad=$(git diff --cached --name-only --diff-filter=ACMR | grep -iE '\.(jpg|jpeg|png|heic|webp|gif|bmp|tif|tiff|mp4|mov|avi|mkv|m4v|3gp|zip)$' | grep -vE '^(assets|frontend/public)/')
 if [ -n "$bad" ]; then
   echo "pre-commit: media files outside assets/ or frontend/public/ are not allowed:" >&2
   echo "$bad" >&2
