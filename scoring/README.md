@@ -24,6 +24,18 @@ uv run rodi-score l3 --in DIR --out DIR [--orientation inner_left|inner_right|un
 - Ids that are unsafe as filenames are sanitised for the filename only. For example, folder `front left #1` is written to `front_left__1.json`. The JSON still has `"element_id": "front left #1"` and adds the warning `element_id sanitised for filename: …`. This works the same for l1, l2 and l3.
 - Every envelope has the same shape: `{schema_version: "1.0", level, element_id, status: ok|partial|failed, result, confidence, warnings, engine, processing_ms}`.
 
+## Docker
+
+Build from the repo root. The image runs as a non-root user, needs no network (RapidOCR models are baked in, Paddle is not installed) and has `rodi-score` as its entrypoint.
+
+```
+docker build -f scoring/Dockerfile -t rodi-score .
+mkdir -p in out && chmod 777 out
+docker run --rm --network none -v $PWD/in:/in:ro -v $PWD/out:/out rodi-score l3 --in /in --out /out
+```
+
+`scoring/docker-smoke.sh` builds the image and runs `l1` on `scoring/tests/fixtures/cli/` with `--network none`. The image has not been built on the dev Mac (no Docker there), so run the script on the VPS or Docker Desktop first. `ALLOW_EXTERNAL_AI` stays `false`; pass `-e GEMINI_API_KEY=...` and `--allow-external-ai` to `l2` only if you accept that.
+
 ## Level 1: sidewall text
 
 Input: each `*.txt` is one element (the file stem is the id), each `*.csv` has columns `id,text`, and each `*.jsonl` has one `{"id": …, "text": …}` per line. `--today` fixes the date that tyre age is computed from.
