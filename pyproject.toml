@@ -12,6 +12,16 @@ rodi-score = { workspace = true }
 [tool.uv.workspace]
 members = ["core", "scoring"]
 
+[tool.uv]
+# Keep uv's cache inside the repo (sandbox-friendly).
+cache-dir = ".uv-cache"
+# Only opencv-contrib-python-headless may provide cv2 (aruco, no libGL needed).
+override-dependencies = [
+    "opencv-python; sys_platform == 'never'",
+    "opencv-python-headless; sys_platform == 'never'",
+    "opencv-contrib-python; sys_platform == 'never'",
+]
+
 [dependency-groups]
 dev = ["pytest"]
 

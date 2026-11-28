@@ -86,3 +86,38 @@ def test_real_engine_on_synthetic_render():
     cv2.putText(img, "205/55 R16 91V", (20, 120), cv2.FONT_HERSHEY_SIMPLEX, 2.5, (255, 255, 255), 6)
     e = read_sidewall([img], [eng], None, T)
     assert e.result.size is not None and e.result.size.normalized == "205/55 R16 91V"
+
+
+class TokFake:
+    """Returns fixed (text, conf) tokens per call, cycling."""
+
+    name = "paddleocr"
+
+    def __init__(self, calls):
+        self.calls, self.n = calls, 0
+
+    def read(self, img):
+        out = self.calls[self.n % len(self.calls)]
+        self.n += 1
+        return [OcrToken(text=t, conf=c) for t, c in out]
+
+
+def test_confidence_ignores_junk_tokens():
+    eng = TokFake([[("205/55 R16 91V", 0.95), ("blah", 0.3), ("xx", 0.3)]])
+    e = read_sidewall([IMG], [eng], None, T)
+    assert e.result.field_confidence["size"] >= 0.9
+
+
+def test_spaced_and_glued_forms_are_one_vote():
+    # tokens form the size both spaced and glued; one variant must be one vote
+    eng = TokFake([[("205/55", 0.9), ("R16", 0.9), ("91V", 0.9)]])
+    e = read_sidewall([IMG], [eng], None, T)
+    # 6 variants, 1 vote each -> confidence capped by the 3+ votes rule, no inflation beyond 1
+    assert e.result.size.normalized == "205/55 R16 91V"
+    assert e.result.field_confidence["size"] == 0.9
+
+
+def test_reversed_junk_does_not_outvote_clean_variants():
+    eng = TokFake([[("205/55 R16 91V", 0.9)], [("16R 55/502", 0.99)], [("205/55 R16 91V", 0.9)]])
+    e = read_sidewall([IMG], [eng], None, T)
+    assert e.result.size.normalized == "205/55 R16 91V"

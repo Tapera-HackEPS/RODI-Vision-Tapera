@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from collections import Counter
 from datetime import date
@@ -36,6 +37,11 @@ def _build_parser() -> argparse.ArgumentParser:
         sp.add_argument("--in", dest="in_dir", type=Path, required=True)
         sp.add_argument("--out", dest="out_dir", type=Path, required=True)
         sp.add_argument("--allow-external-ai", action="store_true")
+        sp.add_argument(
+            "--ocr-engine",
+            choices=("rapid", "paddle"),
+            default=os.environ.get("RODI_OCR_ENGINE", "rapid"),
+        )
         sp.add_argument("--calib", type=Path, default=None)
         sp.add_argument("--today", type=_iso_date, default=None)
     return p
@@ -90,15 +96,24 @@ def _summary(counts: Counter[str]) -> None:
     )
 
 
-def _run_l2(in_dir: Path, out_dir: Path, today: date, allow_external_ai: bool) -> int:
+def _run_l2(
+    in_dir: Path, out_dir: Path, today: date, allow_external_ai: bool, ocr_engine: str = "rapid"
+) -> int:
     counts: Counter[str] = Counter()
     engines = None  # built once, on the first element with a decodable image
     provider = None
     if allow_external_ai:
-        from rodi_core.ai import get_provider
-        from rodi_core.config import Settings
+        try:
+            from rodi_core.ai import get_provider
+            from rodi_core.config import Settings
 
-        provider = get_provider(Settings(provider="gemini", allow_external_ai=True))
+            provider = get_provider(Settings(provider="gemini", allow_external_ai=True))
+        except Exception as e:  # noqa: BLE001 - class name only: the message may hold secrets
+            print(
+                f"warning: external AI unavailable ({type(e).__name__}); continuing without it",
+                file=sys.stderr,
+            )
+            provider = None
     for eid, paths in iter_l2_inputs(in_dir):
         imgs = [im for im in (load_image(p) for p in paths) if im is not None]
         if not imgs:
@@ -106,7 +121,7 @@ def _run_l2(in_dir: Path, out_dir: Path, today: date, allow_external_ai: bool) -
         else:
             if engines is None:
                 try:
-                    engines = [get_ocr_engine("paddle")]
+                    engines = [get_ocr_engine(ocr_engine)]
                 except Exception as e:  # noqa: BLE001 - nothing usable: broken environment
                     print(f"error: no OCR engine available: {e}", file=sys.stderr)
                     return 1
@@ -159,7 +174,7 @@ def main(argv: list[str] | None = None) -> int:
     today = args.today or date.today()
     try:
         if args.level == "l2":
-            return _run_l2(args.in_dir, args.out_dir, today, args.allow_external_ai)
+            return _run_l2(args.in_dir, args.out_dir, today, args.allow_external_ai, args.ocr_engine)
         return _run_l1(args.in_dir, args.out_dir, today)
     except OSError as e:
         print(f"error: {e}", file=sys.stderr)

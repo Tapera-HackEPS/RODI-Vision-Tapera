@@ -30,7 +30,7 @@ def test_cli_l2_corrupt_image(tmp_path):
 
 def test_cli_l2_files_and_folders(tmp_path, monkeypatch):
     calls = []
-    monkeypatch.setattr(cli, "get_ocr_engine", lambda *a, **k: calls.append(1) or FakeEngine())
+    monkeypatch.setattr(cli, "get_ocr_engine", lambda *a, **k: calls.append(a) or FakeEngine())
     i, o = tmp_path / "in", tmp_path / "out"
     (i / "tyre2").mkdir(parents=True)
     _png(i / "a.PNG")
@@ -43,4 +43,30 @@ def test_cli_l2_files_and_folders(tmp_path, monkeypatch):
     d = json.loads((o / "tyre2.json").read_text())
     assert d["level"] == 2 and d["status"] == "ok" and d["engine"] == "paddleocr"
     assert d["result"]["size"]["normalized"] == "205/55 R16 91V"
-    assert len(calls) == 1  # engine built once per run
+    assert calls == [("rapid",)]  # built once per run, rapid by default
+
+
+def test_cli_l2_engine_flag(tmp_path, monkeypatch):
+    calls = []
+    monkeypatch.setattr(cli, "get_ocr_engine", lambda *a, **k: calls.append(a) or FakeEngine())
+    i = tmp_path / "in"
+    i.mkdir()
+    _png(i / "a.png")
+    assert main(["l2", "--in", str(i), "--out", str(tmp_path / "o"), "--ocr-engine", "paddle"]) == 0
+    assert calls == [("paddle",)]
+
+
+def test_cli_l2_provider_failure_is_not_fatal(tmp_path, monkeypatch, capsys):
+    import rodi_core.ai as ai
+
+    def boom(settings):
+        raise RuntimeError("secret-key-123")
+
+    monkeypatch.setattr(ai, "get_provider", boom)
+    monkeypatch.setattr(cli, "get_ocr_engine", lambda *a, **k: FakeEngine())
+    i = tmp_path / "in"
+    i.mkdir()
+    _png(i / "a.png")
+    assert main(["l2", "--in", str(i), "--out", str(tmp_path / "o"), "--allow-external-ai"]) == 0
+    err = capsys.readouterr().err
+    assert "RuntimeError" in err and "secret-key-123" not in err

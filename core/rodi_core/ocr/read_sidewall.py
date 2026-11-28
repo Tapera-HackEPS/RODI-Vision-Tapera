@@ -52,6 +52,38 @@ class _Vote:
         return round(min(1.0, self.mean_conf * (0.7 + 0.3 * min(len(self.confs), 3) / 3)), 3)
 
 
+def _windows(tokens: list[OcrToken]):
+    """Contiguous token windows, smallest first."""
+    n = len(tokens)
+    for width in range(1, n + 1):
+        for i in range(n - width + 1):
+            yield tokens[i : i + width]
+
+
+def _mean(ts: list[OcrToken]) -> float:
+    return sum(t.conf for t in ts) / len(ts)
+
+
+def _size_matches(tokens: list[OcrToken]) -> dict[str, tuple[float, SizeInfo, str]]:
+    found: dict[str, tuple[float, SizeInfo, str]] = {}
+    for w in _windows(tokens):
+        for text in (" ".join(t.text for t in w), "".join(t.text for t in w)):
+            size = parse_size(text)
+            if size is not None and size.normalized and size.normalized not in found:
+                found[size.normalized] = (_mean(w), size, text)
+    return found
+
+
+def _dot_matches(tokens: list[OcrToken], today: date) -> dict[str, tuple[float, DotInfo, str]]:
+    found: dict[str, tuple[float, DotInfo, str]] = {}
+    for w in _windows(tokens):
+        text = " ".join(t.text for t in w)
+        dot, _ = decode_dot(text, today)
+        if dot is not None and dot.year is not None and dot.date_code:
+            found.setdefault(dot.date_code, (_mean(w), dot, text))
+    return found
+
+
 def _best(votes: dict[str, _Vote]) -> _Vote | None:
     return max(votes.values(), key=lambda v: v.score, default=None)
 
@@ -91,23 +123,21 @@ def read_sidewall(
                 tokens = eng.read(variant)
                 if not tokens:
                     continue
-                conf = sum(t.conf for t in tokens) / len(tokens)
                 spaced = " ".join(t.text for t in tokens)
-                glued = "".join(t.text for t in tokens)
                 all_text.append(spaced)
                 for t in tokens:
                     old = pooled.get(t.text)
                     if old is None or t.conf > old.conf:
                         pooled[t.text] = t
-                for cand in (spaced, glued):
-                    size = parse_size(cand)
-                    if size is not None and size.normalized:
-                        size_votes.setdefault(size.normalized, _Vote()).add(
-                            conf, eng.name, size, cand
-                        )
-                dot, _ = decode_dot(spaced, today)  # glued text would invent digit groups
-                if dot is not None and dot.year is not None and dot.date_code:
-                    dot_votes.setdefault(dot.date_code, _Vote()).add(conf, eng.name, dot, spaced)
+                # One vote per distinct value per (image, variant); its confidence is the
+                # mean of the tokens in the smallest window that yields the value.
+                for key, (conf, size, text) in _size_matches(tokens).items():
+                    size_votes.setdefault(key, _Vote()).add(conf, eng.name, size, text)
+                full_dot, _ = decode_dot(spaced, today)
+                for key, (conf, dot, text) in _dot_matches(tokens, today).items():
+                    if full_dot is not None and full_dot.date_code == key:
+                        dot = full_dot  # keeps the plant code that sits outside the window
+                    dot_votes.setdefault(key, _Vote()).add(conf, eng.name, dot, text)
 
     best_size, best_dot = _best(size_votes), _best(dot_votes)
     ocr_text = "\n".join(all_text)
