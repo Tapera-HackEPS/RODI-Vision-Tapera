@@ -78,12 +78,18 @@ async def upload_tread(inspection_id: str, pos: Position, request: Request,
     imgs = await save_images(request, s, inspection_id, "tread", files)
     named = [(f"{pos}_{k + 1}", img) for k, img in enumerate(imgs)]
     env = await run_in_threadpool(tread_measurer, named, orientation or default_orientation(pos), pos)
-    t.l3_json = dumps(env)
     retake = env.status == "failed" or env.result is None or env.confidence < MIN_CONFIDENCE
     if not retake:
+        # Only accepted results are stored; a partial result leaves unmeasured zones as they were.
         r = env.result
-        t.depth_inner, t.depth_centre, t.depth_outer = (r.depth_mm.get(z) for z in ("inner", "centre", "outer"))
-        t.borrowed_zones = ",".join(r.borrowed_zones)
+        t.l3_json = dumps(env)
+        borrowed = [z for z in t.borrowed_zones.split(",") if z]
+        for z in ("inner", "centre", "outer"):
+            v = r.depth_mm.get(z)
+            if v is not None:
+                setattr(t, f"depth_{z}", v)
+                borrowed = [b for b in borrowed if b != z] + ([z] if z in r.borrowed_zones else [])
+        t.borrowed_zones = ",".join(borrowed)
         t.source_depth = "auto"
     s.add(t)
     s.commit()

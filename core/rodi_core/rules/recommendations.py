@@ -109,9 +109,12 @@ def tyre_verdict(t: TyreState) -> TyreVerdict:
     m = min(ds)
     light = traffic_light(m)
     reasons = [f"min depth {m:.1f} mm -> {light}"]
-    if t.borrowed_zones and light == "OK":
+    missing = [z for z in ("inner", "centre", "outer")
+               if z not in t.borrowed_zones and (t.depth_mm.get(z) is None or not math.isfinite(t.depth_mm[z]))]
+    unmeasured = list(t.borrowed_zones) + missing
+    if unmeasured and light == "OK":
         light = "PLAN"
-        reasons.append(f"zones not measured ({', '.join(t.borrowed_zones)}) -> capped at PLAN")
+        reasons.append(f"zones not measured ({', '.join(unmeasured)}) -> capped at PLAN")
     return TyreVerdict(position=t.position, min_mm=m, light=light, reasons=reasons)
 
 

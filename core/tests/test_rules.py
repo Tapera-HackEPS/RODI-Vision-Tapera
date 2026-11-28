@@ -94,3 +94,9 @@ def test_borrowed_zone_skips_alignment_check():
     t = TyreState(position="FL", depth_mm={"inner": 6.0, "centre": 6.0, "outer": 4.0},
                   borrowed_zones=["outer"])
     assert "CHECK_ALIGNMENT" not in codes([t])
+
+
+def test_missing_zone_caps_ok_at_plan():
+    t = TyreState(position="FL", depth_mm={"inner": None, "centre": 6.0, "outer": 6.0})
+    v = tyre_verdict(t)
+    assert v.light == "PLAN" and any("inner" in r for r in v.reasons)

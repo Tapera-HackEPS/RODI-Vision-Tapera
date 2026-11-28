@@ -96,3 +96,32 @@ def test_real_core_on_blank_photo_asks_retake(client, insp, jpeg_bytes):
     r = _post(client, insp, jpeg_bytes).json()
     assert r["status"] == "retake"
     assert r["reasons_es"][0].startswith("La tarjeta no se ve")
+
+
+def _partial(depths, confidence=0.6):
+    return Envelope[L3Result](
+        level=3, element_id="FL", status="partial", confidence=confidence, engine="aruco", processing_ms=1,
+        result=L3Result(depth_mm=depths, images=[ImageDiag(file="t.jpg", used=True)]),
+    )
+
+
+def test_partial_result_keeps_unmeasured_zone_and_never_shows_ok(client, insp, jpeg_bytes, spy):
+    client.put(f"/api/inspections/{insp}/tyres/FL", json={"depth_inner": 2.0, "depth_centre": 6.0, "depth_outer": 6.0})
+    spy(_partial({"inner": None, "centre": 6.0, "outer": 6.0}))
+    t = _post(client, insp, jpeg_bytes).json()["tyre"]
+    assert t["depth_inner"] == 2.0 and t["light"] == "REPLACE"
+
+
+def test_partial_result_on_fresh_tyre_is_capped(client, insp, jpeg_bytes, spy):
+    spy(_partial({"inner": None, "centre": 6.0, "outer": 6.0}))
+    t = _post(client, insp, jpeg_bytes).json()["tyre"]
+    assert t["depth_inner"] is None and t["light"] == "PLAN"
+
+
+def test_retake_does_not_store_rejected_envelope(client, insp, jpeg_bytes, spy):
+    spy(_env(depth=6.0))
+    _post(client, insp, jpeg_bytes)
+    spy(_env(depth=2.0, confidence=0.3))
+    _post(client, insp, jpeg_bytes)
+    t = client.get(f"/api/inspections/{insp}").json()["tyres"][0]
+    assert t["l3"]["result"]["depth_mm"]["centre"] == 6.0

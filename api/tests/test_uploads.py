@@ -40,3 +40,10 @@ def test_upload_strips_exif(client, insp, settings, monkeypatch):
     assert _post(client, insp, buf.getvalue()).status_code == 200
     stored = list(settings.media_dir.rglob("*.jpg"))
     assert len(stored) == 1 and b"SecretPhoneMaker" not in stored[0].read_bytes()
+
+
+def test_decompression_bomb_rejected(client, insp):
+    buf = io.BytesIO()
+    Image.new("1", (20000, 20000)).save(buf, "PNG")
+    r = _post(client, insp, buf.getvalue(), "b.png", "image/png")
+    assert r.status_code == 413
