@@ -11,11 +11,15 @@ from pathlib import Path
 
 from rodi_core.contract.v1 import Envelope, write_envelope
 from rodi_core.ocr import get_ocr_engine, read_sidewall
+from rodi_core.tread.calibrate import load_calibration
+from rodi_core.tread.measure import measure_tread
+from rodi_core.tread.zones import ORIENTATIONS
 from rodi_core.tyre.decode import parse_sidewall_text
 
 from rodi_score.io import (
     iter_l1_inputs,
     iter_l2_inputs,
+    iter_l3_inputs,
     load_image,
     run_safely,
     safe_filename,
@@ -44,6 +48,8 @@ def _build_parser() -> argparse.ArgumentParser:
         )
         sp.add_argument("--calib", type=Path, default=None)
         sp.add_argument("--today", type=_iso_date, default=None)
+        if name == "l3":
+            sp.add_argument("--orientation", choices=ORIENTATIONS, default="unknown")
     return p
 
 
@@ -140,6 +146,41 @@ def _run_l2(
     return 0
 
 
+def _l3_calibration(calib_arg: Path | None):
+    """--calib, else Settings.calib_path (env CALIB_PATH / infra/.env), else identity.
+    Raises ValueError for a missing or invalid file."""
+    path = calib_arg
+    if path is None:
+        try:
+            from rodi_core.config import Settings
+
+            path = Settings().calib_path
+        except Exception as e:  # noqa: BLE001 - unrelated settings must not block scoring
+            print(f"warning: settings unreadable ({type(e).__name__}); using identity calibration",
+                  file=sys.stderr)
+    return load_calibration(path)
+
+
+def _run_l3(in_dir: Path, out_dir: Path, calib_arg: Path | None, orientation: str) -> int:
+    try:
+        calib = _l3_calibration(calib_arg)
+    except ValueError as e:
+        print(f"error: calibration: {e}", file=sys.stderr)
+        return 1
+    counts: Counter[str] = Counter()
+    for eid, paths in iter_l3_inputs(in_dir):
+        shots = [(p.name, load_image(p)) for p in paths]  # None -> "unreadable" shot
+        env = run_safely(
+            eid,
+            lambda s=shots, e=eid: measure_tread(s, calib, orientation, element_id=e),
+            level=3,
+            engine="aruco-profile",
+        )
+        _emit(env, eid, out_dir, counts)
+    _summary(counts)
+    return 0
+
+
 def _run_l1(in_dir: Path, out_dir: Path, today: date) -> int:
     counts: Counter[str] = Counter()
     for eid, text in iter_l1_inputs(in_dir):
@@ -165,14 +206,13 @@ def _run_l1(in_dir: Path, out_dir: Path, today: date) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     args = _build_parser().parse_args(argv)
-    if args.level not in ("l1", "l2"):
-        print(f"{args.level}: not implemented", file=sys.stderr)
-        return 1
     if not args.in_dir.is_dir():
         print(f"error: input directory not found: {args.in_dir}", file=sys.stderr)
         return 1
     today = args.today or date.today()
     try:
+        if args.level == "l3":
+            return _run_l3(args.in_dir, args.out_dir, args.calib, args.orientation)
         if args.level == "l2":
             return _run_l2(args.in_dir, args.out_dir, today, args.allow_external_ai, args.ocr_engine)
         return _run_l1(args.in_dir, args.out_dir, today)

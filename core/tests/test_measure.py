@@ -1,0 +1,194 @@
+import json
+import math
+
+import numpy as np
+import pytest
+
+import synth
+from rodi_core.contract.v1 import Calibration
+from rodi_core.rules.traffic_light import traffic_light
+from rodi_core.tread.calibrate import apply_calibration, fit_calibration, load_calibration
+from rodi_core.tread.grooves import Groove
+from rodi_core.tread.measure import fuse_zone, measure_tread
+from rodi_core.tread.zones import assign_zones
+from synth import homography_for, render_scene
+
+NULLS = {"inner": None, "centre": None, "outer": None}
+
+
+# --- brief tests -------------------------------------------------------------
+
+def test_multishot_median_and_light():
+    shots = [("a.jpg", render_scene([6.0, 5.0, 3.2], [100, 150, 200], H=homography_for(10, 5, 380))[0]),
+             ("b.jpg", render_scene([6.0, 5.0, 3.2], [100, 150, 200], H=homography_for(-8, 8, 400))[0])]
+    e = measure_tread(shots, Calibration(), orientation="inner_left")
+    assert e.status == "ok" and abs(e.result.depth_mm["outer"] - 3.2) <= 0.1 and e.result.traffic_light == "PLAN"
+    assert all(d.used for d in e.result.images)
+
+
+def test_one_bad_shot_is_dropped_not_fatal():
+    good = render_scene([6, 5, 4], [100, 150, 200])[0]
+    bad = np.full_like(good, 127)
+    e = measure_tread([("g.jpg", good), ("x.jpg", bad)], Calibration())
+    assert e.status == "ok" and [d.reject_reason for d in e.result.images] == [None, "card_not_found"]
+
+
+def test_all_bad_is_partial_with_nulls():
+    e = measure_tread([("x.jpg", np.full((600, 800, 3), 127, np.uint8))], Calibration())
+    assert e.status in ("partial", "failed") and e.result.depth_mm == NULLS
+
+
+def test_unknown_orientation_warns():
+    e = measure_tread([("g.jpg", render_scene([6, 5, 4], [100, 150, 200])[0])], Calibration())
+    assert e.result.orientation == "unknown" and any("orientation" in w for w in e.warnings)
+
+
+def test_calibration_applied():
+    e = measure_tread([("g.jpg", render_scene([6, 5, 4], [100, 150, 200])[0])], Calibration(id="t", a=1.0, b=-0.5))
+    assert abs(e.result.depth_mm["centre"] - 4.5) <= 0.1
+
+
+def test_fit_offset_only_under_8_points():
+    c, before, after = fit_calibration([5, 6, 7], [4.5, 5.5, 6.5])
+    assert c.a == 1.0 and abs(c.b + 0.5) < 1e-6 and after < before
+
+
+# --- zones -------------------------------------------------------------------
+
+G = [Groove(100, 8, 6.0), Groove(150, 8, 5.0), Groove(200, 8, 3.2)]
+SPAN = (51.6, 245.4)
+
+
+def test_zones_inner_left_and_right():
+    z, w = assign_zones(G, SPAN, "inner_left")
+    assert z == {"inner": 6.0, "centre": 5.0, "outer": 3.2} and w == []
+    z, _ = assign_zones(G, SPAN, "inner_right")
+    assert z == {"inner": 3.2, "centre": 5.0, "outer": 6.0}
+
+
+def test_zones_unknown_reports_left_as_inner_with_warning():
+    z, w = assign_zones(G, SPAN, "unknown")
+    assert z["inner"] == 6.0 and any("orientation unknown" in s for s in w)
+
+
+def test_zones_deepest_in_third_and_nearest_fallback():
+    z, w = assign_zones([Groove(80, 8, 4.0), Groove(100, 8, 6.0), Groove(200, 8, 3.0)], SPAN, "inner_left")
+    assert z["inner"] == 6.0 and z["outer"] == 3.0
+    assert z["centre"] in (6.0, 3.0) and any("centre" in s for s in w)
+
+
+def test_zones_empty():
+    z, _ = assign_zones([], (math.nan, math.nan), "inner_left")
+    assert z == NULLS
+
+
+# --- profile-level rejects (R17) ---------------------------------------------
+
+def test_worn_tyre_is_no_grooves_found_not_ok():
+    img = render_scene([0.5, 0.5, 0.5], [100, 150, 200])[0]
+    e = measure_tread([("w.jpg", img)], Calibration(), orientation="inner_left")
+    assert e.result.images[0].reject_reason == "no_grooves_found" and not e.result.images[0].used
+    assert e.status == "failed" and e.result.depth_mm == NULLS and e.result.traffic_light is None
+    assert e.engine == "fallback"
+
+
+def test_single_groove_is_implausible():
+    img = render_scene([5.0], [150])[0]
+    e = measure_tread([("one.jpg", img)], Calibration(), orientation="inner_left")
+    assert e.result.images[0].reject_reason == "implausible_profile" and e.status == "failed"
+
+
+def test_tread_wider_than_roi_is_clipped(monkeypatch):
+    monkeypatch.setattr(synth, "TREAD_X_MM", (42.0, 255.0))
+    img = render_scene([6, 5, 4], [100, 150, 200])[0]
+    e = measure_tread([("c.jpg", img)], Calibration(), orientation="inner_left")
+    assert e.result.images[0].reject_reason == "tread_clipped" and e.result.depth_mm == NULLS
+
+
+def test_unreadable_shot_is_rejected():
+    good = render_scene([6, 5, 4], [100, 150, 200])[0]
+    e = measure_tread([("bad.jpg", None), ("g.jpg", good)], Calibration(), orientation="inner_left")
+    assert [d.reject_reason for d in e.result.images] == ["unreadable", None] and e.status == "ok"
+
+
+# --- output details ----------------------------------------------------------
+
+def test_diag_and_raw_depths():
+    e = measure_tread([("g.jpg", render_scene([6, 5, 4], [100, 150, 200])[0])],
+                      Calibration(id="t", a=1.0, b=-0.5), orientation="inner_left")
+    d = e.result.images[0]
+    assert d.used and abs(d.mm_per_px - 0.2) < 0.01 and d.marker_reproj_px < 0.5
+    assert [abs(g - t) <= 0.1 for g, t in zip(d.grooves_mm, [5.5, 4.5, 3.5])] == [True] * 3
+    assert all(round(g, 1) == g for g in d.grooves_mm)
+    assert abs(e.result.raw_depth_mm["centre"] - 5.0) <= 0.1  # uncalibrated
+    assert e.engine == "aruco-profile" and e.result.calibration.id == "t"
+
+
+def test_confidence_and_spread_finite_and_bounded():
+    shots = [(f"{k}.jpg", render_scene([6, 5, 3.2], [100, 150, 200], H=homography_for(y, p, 390), seed=k)[0])
+             for k, (y, p) in enumerate([(10, 5), (-8, 8), (0, -6)])]
+    e = measure_tread(shots, Calibration(), orientation="inner_left")
+    r = e.result
+    assert set(r.per_zone_confidence) == {"inner", "centre", "outer"}
+    for z in ("inner", "centre", "outer"):
+        assert 0.0 <= r.per_zone_confidence[z] <= 1.0 and math.isfinite(r.per_zone_spread_mm[z])
+    assert r.per_zone_confidence["centre"] > 0.8 and 0.0 <= e.confidence <= 1.0
+    json.loads(e.model_dump_json())  # no NaN/inf serialised
+
+
+def test_single_shot_confidence_below_three_shots():
+    img = render_scene([6, 5, 4], [100, 150, 200])[0]
+    one = measure_tread([("a.jpg", img)], Calibration(), orientation="inner_left")
+    three = measure_tread([("a.jpg", img), ("b.jpg", img), ("c.jpg", img)], Calibration(), orientation="inner_left")
+    assert one.confidence < three.confidence
+
+
+def test_fuse_zone_drops_outlier():
+    v, spread, kept = fuse_zone([4.0, 4.1, 6.0])
+    assert abs(v - 4.05) < 1e-9 and kept == [0, 1] and abs(spread - 0.05) < 1e-9
+
+
+def test_fuse_zone_two_far_apart_keeps_both():
+    v, _, kept = fuse_zone([3.0, 5.0])
+    assert v == 4.0 and kept == [0, 1]
+
+
+def test_bad_orientation_rejected():
+    with pytest.raises(ValueError):
+        measure_tread([], Calibration(), orientation="sideways")
+
+
+# --- calibration -------------------------------------------------------------
+
+def test_fit_affine_with_8_or_more_points():
+    raw = [2, 3, 4, 5, 6, 7, 8, 9]
+    gauge = [1.1 * r - 0.3 for r in raw]
+    c, before, after = fit_calibration(raw, gauge)
+    assert abs(c.a - 1.1) < 1e-6 and abs(c.b + 0.3) < 1e-6 and after < 1e-6 < before
+
+
+def test_apply_calibration_clamps_at_zero():
+    assert apply_calibration(0.2, Calibration(a=1.0, b=-0.5)) == 0.0
+
+
+def test_load_calibration(tmp_path):
+    assert load_calibration(None) == Calibration()
+    p = tmp_path / "c.json"
+    p.write_text('{"id": "x", "a": 1.05, "b": -0.2}')
+    assert load_calibration(p) == Calibration(id="x", a=1.05, b=-0.2)
+    with pytest.raises(ValueError, match="not found"):
+        load_calibration(tmp_path / "missing.json")
+    p.write_text("{nope")
+    with pytest.raises(ValueError, match="invalid calibration"):
+        load_calibration(p)
+    p.write_text('{"id": "x", "a": -1, "b": 0}')
+    with pytest.raises(ValueError, match="invalid calibration"):
+        load_calibration(p)
+
+
+# --- traffic light hardening -------------------------------------------------
+
+@pytest.mark.parametrize("bad", [math.nan, math.inf, -math.inf])
+def test_traffic_light_rejects_non_finite(bad):
+    with pytest.raises(ValueError):
+        traffic_light(bad)

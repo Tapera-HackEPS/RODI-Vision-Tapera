@@ -1,6 +1,7 @@
 """Per-tyre verdicts and per-vehicle recommendations from deterministic rules."""
 from __future__ import annotations
 
+import math
 from typing import Literal
 
 from pydantic import BaseModel, Field
@@ -93,7 +94,7 @@ TEXTS: dict[str, tuple[str, str]] = {
 
 
 def _depths(t: TyreState) -> list[float]:
-    return [v for v in t.depth_mm.values() if v is not None]
+    return [v for v in t.depth_mm.values() if v is not None and math.isfinite(v)]
 
 
 def tyre_verdict(t: TyreState) -> TyreVerdict:

@@ -90,6 +90,10 @@ class L3Result(BaseModel):
     images: list[ImageDiag] = Field(default_factory=list)
     calibration: Calibration = Field(default_factory=Calibration)
     orientation: Literal["inner_left", "inner_right", "unknown"] = "unknown"
+    # Additive (optional, defaulted): fused per-zone depths BEFORE calibration
+    # and rounding, 2 decimals. eval_l3 --fit refits on these; inverting the
+    # stored calibration would compound rounding and lose the zero clamp.
+    raw_depth_mm: dict[Zone, float | None] = Field(default_factory=dict)
 
 
 T = TypeVar("T", bound=BaseModel)

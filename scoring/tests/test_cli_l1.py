@@ -42,8 +42,9 @@ def test_run_safely_wraps_exception():
     assert env.status == "failed" and env.warnings == ["internal_error: RuntimeError"]
 
 
-def test_l3_not_implemented(tmp_path):
-    assert main(["l3", "--in", str(tmp_path), "--out", str(tmp_path)]) == 1
+def test_l3_empty_input_exit_0(tmp_path, monkeypatch):
+    monkeypatch.delenv("CALIB_PATH", raising=False)
+    assert main(["l3", "--in", str(tmp_path), "--out", str(tmp_path / "out")]) == 0
 
 
 def test_long_id_then_valid_row(tmp_path):

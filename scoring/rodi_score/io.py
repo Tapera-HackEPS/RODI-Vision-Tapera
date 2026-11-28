@@ -89,6 +89,37 @@ def iter_l2_inputs(directory: Path) -> Iterator[tuple[str, list[Path]]]:
                 yield path.name, images
 
 
+_SHOT_SUFFIX = re.compile(r"^(?P<prefix>.+)_(?P<n>\d+)$")
+
+
+def _shot_key(path: Path) -> tuple[int, str]:
+    m = _SHOT_SUFFIX.match(path.stem)
+    return (int(m["n"]) if m else -1, path.name)
+
+
+def iter_l3_inputs(directory: Path) -> Iterator[tuple[str, list[Path]]]:
+    """Yield (element_id, shot paths) for L3, sorted by id.
+
+    - ``<id>/`` subfolder: every image inside is a shot of element ``<id>``.
+    - top-level ``<id>_<N>.<ext>``: grouped by the prefix before the LAST
+      ``_<digits>`` suffix, shots ordered by N numerically.
+    - top-level image without ``_<N>``: a single-shot element (its stem).
+    Sources that resolve to the same id are merged into one element.
+    """
+    files: dict[str, list[Path]] = {}
+    folders: dict[str, list[Path]] = {}
+    for path in sorted(Path(directory).iterdir()):
+        if _is_image(path):
+            m = _SHOT_SUFFIX.match(path.stem)
+            files.setdefault(m["prefix"] if m else path.stem, []).append(path)
+        elif path.is_dir():
+            images = sorted(p for p in path.iterdir() if _is_image(p))
+            if images:
+                folders[path.name] = images
+    for eid in sorted(files.keys() | folders.keys()):
+        yield eid, folders.get(eid, []) + sorted(files.get(eid, []), key=_shot_key)
+
+
 def load_image(path: Path) -> np.ndarray | None:
     """Decode to a BGR array; None when the file is unreadable or not an image."""
     try:

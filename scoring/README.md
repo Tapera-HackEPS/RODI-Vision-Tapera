@@ -1,14 +1,167 @@
 # rodi-score
 
-Graded CLI: one JSON envelope per element, written as `<element_id>.json`.
+Graded CLI for Rodi Vision levels 1–3. Inputs go in, and one JSON envelope per element comes out as `<element_id>.json`.
+
+## Install
+
+From the repo root (Python 3.11, [uv](https://docs.astral.sh/uv/)):
+
+```
+uv sync
+```
+
+## Run
 
 ```
 uv run rodi-score l1 --in DIR --out DIR [--today YYYY-MM-DD]
+uv run rodi-score l2 --in DIR --out DIR [--ocr-engine rapid|paddle] [--today YYYY-MM-DD] [--allow-external-ai]
+uv run rodi-score l3 --in DIR --out DIR [--orientation inner_left|inner_right|unknown] [--calib calibration.json]
 ```
 
-- `l1` input: each `*.txt` is one element (file stem = id); each `*.csv` has columns `id,text`; each `*.jsonl` has `{"id","text"}` per line.
-- Bad input never crashes the CLI: the element gets `status: "failed"` and the exit code stays 0. Exit code 1 means a broken environment (missing input directory, unwritable output).
-- Records with an unsafe id (empty, containing a path separator, `.` or `..`) are skipped with a stderr warning.
-- A one-line summary is printed to stderr: `N elements: ok=…, partial=…, failed=…`.
-- `l2` and `l3` are not implemented yet and return 1.
-- Accepted for all levels: `--allow-external-ai`, `--calib PATH`.
+- A bad input never crashes the CLI. That element gets `"status": "failed"` (failed fields are `null`, never omitted) and the exit code stays 0.
+- Exit code 1 means the environment is broken: a missing input directory, an unwritable output directory, no OCR engine for `l2`, or a missing or invalid `--calib` file for `l3`.
+- stderr gets a one-line summary: `N elements: ok=…, partial=…, failed=…`.
+- Ids that are unsafe as filenames are sanitised for the filename only. The JSON keeps the original `element_id` and adds a warning.
+- Every envelope has the same shape: `{schema_version: "1.0", level, element_id, status: ok|partial|failed, result, confidence, warnings, engine, processing_ms}`.
+
+## Level 1: sidewall text
+
+Input: each `*.txt` is one element (the file stem is the id), each `*.csv` has columns `id,text`, and each `*.jsonl` has one `{"id": …, "text": …}` per line. `--today` fixes the date that tyre age is computed from.
+
+```
+uv run rodi-score l1 --in samples/l1 --out out/l1 --today 2026-11-28
+```
+
+`out/l1/t1.json` for `205/55 R16 91V DOT XXXX 3423`:
+
+```json
+{
+  "schema_version": "1.0", "level": 1, "element_id": "t1", "status": "ok",
+  "result": {
+    "raw_input": "205/55 R16 91V DOT XXXX 3423",
+    "size": {"width_mm": 205, "aspect_ratio_pct": 55, "construction": "R", "rim_diameter_in": 16,
+             "load_index": 91, "load_kg": 615, "speed_rating": "V", "speed_kmh": 240,
+             "normalized": "205/55 R16 91V"},
+    "dot": {"raw": "205/55 R16 91V DOT XXXX 3423", "plant_code": "XX", "date_code": "3423",
+            "week": 34, "year": 2023, "manufactured_on": "2023-08-21", "age_years": 3.3},
+    "flags": {"xl": false, "run_flat": false, "m_s": false, "3pmsf": false}
+  },
+  "confidence": 1.0, "warnings": [], "engine": "regex", "processing_ms": 0
+}
+```
+
+## Level 2: sidewall photo (OCR)
+
+Input: each top-level image (`.jpg .jpeg .png .webp .heic`) is one element, and each subfolder is one element made of all the images inside it (for example a size close-up plus a DOT close-up). OCR runs locally with RapidOCR (the default) or PaddleOCR (`--ocr-engine paddle`). A corrupt image gives `failed`.
+
+```
+uv run rodi-score l2 --in samples/l2 --out out/l2
+```
+
+The result has the Level 1 fields plus `brand`, `model`, `ocr` and `field_confidence`. This example is illustrative and shortened: the real `raw_text` repeats the text once per image variant read.
+
+```json
+{
+  "schema_version": "1.0", "level": 2, "element_id": "tyre2", "status": "ok",
+  "result": {
+    "raw_input": "205/55 R16 91V DOT 3423",
+    "size": {"width_mm": 205, "aspect_ratio_pct": 55, "construction": "R", "rim_diameter_in": 16,
+             "load_index": 91, "load_kg": 615, "speed_rating": "V", "speed_kmh": 240,
+             "normalized": "205/55 R16 91V"},
+    "dot": {"raw": "205/55 R16 91V DOT 3423", "plant_code": null, "date_code": "3423", "week": 34, "year": 2023,
+            "manufactured_on": "2023-08-21", "age_years": 3.3},
+    "flags": {"xl": false, "run_flat": false, "m_s": false, "3pmsf": false},
+    "brand": null, "model": null,
+    "ocr": {"raw_text": "205/55 R16 91V DOT 3423",
+            "tokens": [{"text": "205/55 R16 91V", "conf": 0.9}, {"text": "DOT 3423", "conf": 0.9}]},
+    "field_confidence": {"size": 0.9, "dot": 0.9}
+  },
+  "confidence": 0.9, "warnings": [], "engine": "rapidocr", "processing_ms": 850
+}
+```
+
+### `--allow-external-ai`
+
+External AI is **off by default**, so no data leaves the machine. Passing `--allow-external-ai` lets `l2` fall back to Google Gemini (free tier, which Google may reuse data from) **only** when local OCR finds no plausible size or DOT. It needs `GEMINI_API_KEY` in the environment, and `GEMINI_MODEL` is optional. The key is never logged. Gemini's text then goes through the same regex parser, so `engine` becomes `"gemini"`. Levels 1 and 3 never call an external service.
+
+## Level 3: tread depth (side profile + ArUco card)
+
+Capture protocol: hold the printed card (`assets/aruco_card/`) in the tyre's cross-section plane and photograph along the tread from about 35–40 cm on 2× zoom, taking 1–3 shots per tyre.
+
+Input layout. Each layout below is one element, which is one tyre:
+
+- `<id>/`: a subfolder whose images are all shots of tyre `<id>`.
+- `<id>_<N>.<ext>` at the top level: grouped by the prefix before the last `_<digits>` (`t1_1.jpg` and `t1_2.jpg` become `t1`, and `front_left_2.jpg` becomes `front_left`). Shots are ordered by N.
+- An image without `_<N>` at the top level is a single-shot element.
+
+```
+uv run rodi-score l3 --in samples/l3 --out out/l3 --orientation inner_left
+```
+
+- `--orientation`: `inner_left` means the left third of the card (the "VEHICLE SIDE ←" end) is the inner zone, and `inner_right` means the opposite. The default is `unknown`, which reports the left third as inner and adds the warning `orientation unknown: inner/outer may be swapped`.
+- Each shot is checked on its own. A shot that fails gets `used: false` and a `reject_reason`, and the other shots still count. The reasons are:
+  - `unreadable`
+  - `card_not_found`, `markers_too_small`, `card_tilted`, `reprojection_error`, `blurry` (several are joined with `,`)
+  - `tread_clipped` (the tread runs past the card's edge)
+  - `no_grooves_found` (no notch of 0.8 mm or more, so the tyre is worn out or there is no tread in view: never reported as OK)
+  - `implausible_profile` (not 2–6 grooves)
+- Across shots: the per-zone median, ignoring readings more than 0.5 mm from it. Depths are calibrated and then rounded to 0.1 mm. `min_mm` gives the `traffic_light`: below 1.6 ILLEGAL, below 3 REPLACE, below 4 PLAN, otherwise OK.
+- Status is `ok` when all 3 zones are measured and `partial` when 1–2 are. It is `failed` when none are, and then all depths are `null` and `engine` is `"fallback"`, meaning retake or enter by hand.
+- `raw_depth_mm` holds the fused depths before calibration (2 decimals) and is what `eval_l3 --fit` fits on.
+
+```json
+{
+  "schema_version": "1.0", "level": 3, "element_id": "tyreB", "status": "ok",
+  "result": {
+    "depth_mm": {"inner": 2.4, "centre": 4.6, "outer": 7.1},
+    "min_mm": 2.4, "traffic_light": "REPLACE",
+    "per_zone_confidence": {"inner": 0.854, "centre": 0.854, "outer": 0.853},
+    "per_zone_spread_mm": {"inner": 0.003, "centre": 0.003, "outer": 0.003},
+    "images": [
+      {"file": "tyreB_1.jpg", "used": true, "mm_per_px": 0.25311, "marker_reproj_px": 0.26,
+       "grooves_mm": [2.4, 4.6, 7.1], "reject_reason": null},
+      {"file": "tyreB_2.jpg", "used": true, "mm_per_px": 0.26607, "marker_reproj_px": 0.256,
+       "grooves_mm": [2.4, 4.6, 7.1], "reject_reason": null},
+      {"file": "tyreB_3.jpg", "used": false, "mm_per_px": null, "marker_reproj_px": null,
+       "grooves_mm": [], "reject_reason": "unreadable"}
+    ],
+    "calibration": {"id": "identity", "a": 1.0, "b": 0.0},
+    "orientation": "inner_left",
+    "raw_depth_mm": {"inner": 2.42, "centre": 4.6, "outer": 7.12}
+  },
+  "confidence": 0.854, "warnings": ["tyreB_3.jpg: retake (unreadable)"],
+  "engine": "aruco-profile", "processing_ms": 129
+}
+```
+
+Confidence per zone is `clip(0.4·quality + 0.3·(1 − spread/0.5) + 0.3·min(n,3)/3, 0, 1)`. Here `n` is the number of shots kept, and quality comes from the marker reprojection error in mm. The envelope confidence is the mean over the 3 zones, with unmeasured zones counting as 0.
+
+### Calibration
+
+Depths are corrected as `a·raw + b` (clamped at 0). The calibration is looked up in this order:
+
+1. `--calib PATH`
+2. the `CALIB_PATH` setting (environment or `infra/.env`)
+3. the identity (`a = 1, b = 0`)
+
+The file is `{"id": "…", "a": 1.0, "b": 0.0}`. A missing or invalid file stops the run with exit code 1. Calibration files fitted on RODI data match `calibration*.json`, which is gitignored, so keep them out of commits.
+
+### `eval_l3`: accuracy against a depth gauge
+
+```
+uv run python -m rodi_score.eval_l3 --pred out/l3 --gauge gauge.csv
+uv run python -m rodi_score.eval_l3 --pred out/l3 --gauge gauge.csv --fit --out calibration.json
+```
+
+`gauge.csv` has the columns `element_id,zone,gauge_mm`, where zone is `inner`, `centre` or `outer`. The tool prints MAE, bias (mean of pred − gauge), max |error|, % within 0.5 mm, % within 1.0 mm and n, overall and per zone. A gauge row whose prediction is `null` or absent counts under `missing` (coverage) and is left out of the MAE.
+
+`--fit` refits on `raw_depth_mm`. Below 8 points it fits only `b` (with `a = 1`); from 8 points up it fits `a` and `b` by least squares. It writes `{id, a, b}` and prints the leave-one-out MAE before (identity) and after. Then run `l3` again with `--calib calibration.json`.
+
+```
+L3 accuracy (pred - gauge, mm)
+overall  MAE=0.000 bias=+0.000 max=0.000 <=0.5mm=100.0% <=1.0mm=100.0% n=6 missing=0
+inner    MAE=0.000 bias=+0.000 max=0.000 <=0.5mm=100.0% <=1.0mm=100.0% n=2 missing=0
+...
+calibration fit-offset-n6: a=1.0000 b=-0.0133 (n=6) -> calibration.json
+LOO MAE before (identity on raw)=0.013 after=0.008
+```
