@@ -1,16 +1,16 @@
 # rodi-score
 
-Graded CLI for Rodi Vision levels 1–3. Inputs go in, and one JSON envelope per element comes out as `<element_id>.json`.
+CLI de puntuación de Rodi Vision para los niveles 1–3. Recibe las entradas y genera un sobre JSON por elemento, como `<element_id>.json`.
 
-## Install
+## Instalación
 
-From the repo root (Python 3.11, [uv](https://docs.astral.sh/uv/)):
+Desde la raíz del repositorio (Python 3.11, [uv](https://docs.astral.sh/uv/)):
 
 ```
 uv sync
 ```
 
-## Run
+## Ejecución
 
 ```
 uv run rodi-score l1 --in DIR --out DIR [--today YYYY-MM-DD]
@@ -18,15 +18,15 @@ uv run rodi-score l2 --in DIR --out DIR [--ocr-engine rapid|paddle] [--today YYY
 uv run rodi-score l3 --in DIR --out DIR [--orientation inner_left|inner_right|unknown] [--calib calibration.json]
 ```
 
-- A bad input never crashes the CLI. That element gets `"status": "failed"` (failed fields are `null`, never omitted) and the exit code stays 0.
-- Exit code 1 means the environment is broken: a missing input directory, an unwritable output directory, no OCR engine for `l2`, or a missing or invalid `--calib` file for `l3`.
-- stderr gets a one-line summary: `N elements: ok=…, partial=…, failed=…`.
-- Ids that are unsafe as filenames are sanitised for the filename only. For example, folder `front left #1` is written to `front_left__1.json`. The JSON still has `"element_id": "front left #1"` and adds the warning `element_id sanitised for filename: …`. This works the same for l1, l2 and l3.
-- Every envelope has the same shape: `{schema_version: "1.0", level, element_id, status: ok|partial|failed, result, confidence, warnings, engine, processing_ms}`.
+- Una entrada mala nunca hace fallar el CLI. Ese elemento recibe `"status": "failed"` (los campos fallidos son `null`, nunca se omiten) y el código de salida sigue siendo 0.
+- El código de salida 1 significa que el entorno está roto: falta el directorio de entrada, no se puede escribir en el de salida, no hay motor OCR para `l2`, o falta el fichero `--calib` de `l3` o no es válido.
+- Por stderr sale un resumen de una línea: `N elements: ok=…, partial=…, failed=…`.
+- Los identificadores que no son seguros como nombre de fichero se limpian solo para el nombre. Por ejemplo, la carpeta `front left #1` se escribe en `front_left__1.json`. El JSON mantiene `"element_id": "front left #1"` y añade el aviso `element_id sanitised for filename: …`. Funciona igual en l1, l2 y l3.
+- Todos los sobres tienen la misma forma: `{schema_version: "1.0", level, element_id, status: ok|partial|failed, result, confidence, warnings, engine, processing_ms}`.
 
 ## Docker
 
-Build from the repo root. The image runs as a non-root user, needs no network (RapidOCR models are baked in, Paddle is not installed) and has `rodi-score` as its entrypoint.
+Se compila desde la raíz del repositorio. La imagen se ejecuta con un usuario sin privilegios, no necesita red (los modelos de RapidOCR van dentro y Paddle no está instalado) y tiene `rodi-score` como punto de entrada.
 
 ```
 docker build -f scoring/Dockerfile -t rodi-score .
@@ -35,19 +35,19 @@ docker run --rm --network none --user "$(id -u):$(id -g)" \
   -v $PWD/in:/in:ro -v $PWD/out:/out rodi-score l3 --in /in --out /out
 ```
 
-`--user "$(id -u):$(id -g)"` (preferred) runs the container as you, so the mounted `out` stays writable and the JSON files are owned by you. The alternative is to keep the image's default user and open the directory with `chmod 777 out`. An unwritable `--out` is a broken environment: the CLI checks it before reading any input and exits 1 with `error: output directory not writable: …`.
+`--user "$(id -u):$(id -g)"` (la opción preferida) ejecuta el contenedor con tu usuario, así el `out` montado sigue siendo escribible y los JSON son tuyos. La alternativa es mantener el usuario por defecto de la imagen y abrir el directorio con `chmod 777 out`. Un `--out` sin permiso de escritura es un entorno roto: el CLI lo comprueba antes de leer ninguna entrada y sale con 1 y `error: output directory not writable: …`.
 
-`scoring/docker-smoke.sh` builds the image and runs `l1` on `scoring/tests/fixtures/cli/` with `--network none`. The image has not been built on the dev Mac (no Docker there), so run the script on the VPS or Docker Desktop first. `ALLOW_EXTERNAL_AI` stays `false`; pass `-e GEMINI_API_KEY=...` and `--allow-external-ai` to `l2` only if you accept that.
+`scoring/docker-smoke.sh` compila la imagen y ejecuta `l1` sobre `scoring/tests/fixtures/cli/` con `--network none`. La imagen no se ha compilado en el Mac de desarrollo (no tiene Docker), así que ejecuta antes el script en el VPS o en Docker Desktop. `ALLOW_EXTERNAL_AI` sigue en `false`; pasa `-e GEMINI_API_KEY=...` y `--allow-external-ai` a `l2` solo si lo aceptas.
 
-## Level 1: sidewall text
+## Nivel 1: texto del flanco
 
-Input: each `*.txt` is one element (the file stem is the id), each `*.csv` has columns `id,text`, and each `*.jsonl` has one `{"id": …, "text": …}` per line. `--today` fixes the date that tyre age is computed from.
+Entrada: cada `*.txt` es un elemento (el nombre del fichero sin extensión es el id), cada `*.csv` tiene las columnas `id,text` y cada `*.jsonl` tiene un `{"id": …, "text": …}` por línea. `--today` fija la fecha a partir de la que se calcula la edad del neumático.
 
 ```
 uv run rodi-score l1 --in samples/l1 --out out/l1 --today 2026-11-28
 ```
 
-`out/l1/t1.json` for `205/55 R16 91V DOT XXXX 3423`:
+`out/l1/t1.json` para `205/55 R16 91V DOT XXXX 3423`:
 
 ```json
 {
@@ -65,15 +65,15 @@ uv run rodi-score l1 --in samples/l1 --out out/l1 --today 2026-11-28
 }
 ```
 
-## Level 2: sidewall photo (OCR)
+## Nivel 2: foto del flanco (OCR)
 
-Input: each top-level image (`.jpg .jpeg .png .webp .heic`) is one element, and each subfolder is one element made of all the images inside it (for example a size close-up plus a DOT close-up). OCR runs locally with RapidOCR (the default) or PaddleOCR (`--ocr-engine paddle`). A corrupt image gives `failed`.
+Entrada: cada imagen del nivel superior (`.jpg .jpeg .png .webp .heic`) es un elemento, y cada subcarpeta es un elemento formado por todas las imágenes que contiene (por ejemplo, un primer plano de la medida y otro del DOT). El OCR se ejecuta en local con RapidOCR (por defecto) o PaddleOCR (`--ocr-engine paddle`). Una imagen corrupta da `failed`.
 
 ```
 uv run rodi-score l2 --in samples/l2 --out out/l2
 ```
 
-The result has the Level 1 fields plus `brand`, `model`, `ocr` and `field_confidence`. This example is illustrative and shortened: the real `raw_text` repeats the text once per image variant read.
+El resultado tiene los campos del nivel 1 más `brand`, `model`, `ocr` y `field_confidence`. Este ejemplo es ilustrativo y está acortado: el `raw_text` real repite el texto una vez por cada variante de la imagen leída.
 
 ```json
 {
@@ -97,33 +97,33 @@ The result has the Level 1 fields plus `brand`, `model`, `ocr` and `field_confid
 
 ### `--allow-external-ai`
 
-External AI is **off by default**, so no data leaves the machine. Passing `--allow-external-ai` lets `l2` fall back to Google Gemini (free tier, which Google may reuse data from) **only** when local OCR finds no plausible size or DOT. It needs `GEMINI_API_KEY` in the environment, and `GEMINI_MODEL` is optional. The key is never logged. Gemini's text then goes through the same regex parser, so `engine` becomes `"gemini"`. Levels 1 and 3 never call an external service.
+La IA externa está **desactivada por defecto**, así que ningún dato sale de la máquina. Con `--allow-external-ai`, `l2` puede recurrir a Google Gemini (plan gratuito, cuyos datos Google puede reutilizar) **solo** cuando el OCR local no encuentra una medida o un DOT plausibles. Necesita `GEMINI_API_KEY` en el entorno; `GEMINI_MODEL` es opcional. La clave nunca se registra en los logs. El texto de Gemini pasa después por el mismo parser de expresiones regulares, y `engine` pasa a ser `"gemini"`. Los niveles 1 y 3 nunca llaman a un servicio externo.
 
-## Level 3: tread depth (side profile + ArUco card)
+## Nivel 3: profundidad del dibujo (perfil lateral + tarjeta ArUco)
 
-Capture protocol: hold the printed card (`assets/aruco_card/`) in the tyre's cross-section plane and photograph along the tread from about 35–40 cm on 2× zoom. **Take 3 shots per tyre.** 1 or 2 shots work, but 2-shot fusion cannot reject an outlier: with two readings the median is their mean, so a bad reading is never dropped and pulls the result halfway. With 3 shots, a reading more than 0.5 mm from the median is dropped.
+Protocolo de captura: sujeta la tarjeta impresa (`assets/aruco_card/`) en el plano de la sección transversal del neumático y fotografía a lo largo de la banda de rodadura desde unos 35–40 cm con zoom 2×. **Haz 3 fotos por neumático.** Con 1 o 2 también funciona, pero la fusión de 2 fotos no puede descartar un valor atípico: con dos lecturas la mediana es su media, así que una lectura mala nunca se descarta y arrastra el resultado a medio camino. Con 3 fotos, se descarta la lectura que se aleje más de 0,5 mm de la mediana.
 
-Input layout. Each layout below is one element, which is one tyre. **Prefer folders.**
+Estructura de la entrada. Cada caso de abajo es un elemento, es decir, un neumático. **Mejor usar carpetas.**
 
-- `<id>/` (recommended): a subfolder whose images are all shots of tyre `<id>`, for example `front_left/a.jpg` and `front_left/b.jpg`.
-- `<prefix>_<N>.<ext>` at the top level, with N a single digit from 1 to 9, is grouped under `<prefix>` **only when at least 2 files share that prefix**. So `t1_1.jpg`, `t1_2.jpg` and `t1_3.jpg` become element `t1`, ordered by N.
-- Any other top-level image is its own single-shot element, and its id is the full file stem. So `IMG_1234.jpg` and `IMG_1235.jpg` are two elements, `tyre_01.jpg` is `tyre_01`, and a lone `t2_1.jpg` is `t2_1`.
+- `<id>/` (recomendado): una subcarpeta cuyas imágenes son todas fotos del neumático `<id>`, por ejemplo `front_left/a.jpg` y `front_left/b.jpg`.
+- `<prefijo>_<N>.<ext>` en el nivel superior, con N un único dígito del 1 al 9, se agrupa bajo `<prefijo>` **solo cuando al menos 2 ficheros comparten ese prefijo**. Así, `t1_1.jpg`, `t1_2.jpg` y `t1_3.jpg` forman el elemento `t1`, ordenados por N.
+- Cualquier otra imagen del nivel superior es un elemento de una sola foto, y su id es el nombre completo sin extensión. Así, `IMG_1234.jpg` e `IMG_1235.jpg` son dos elementos, `tyre_01.jpg` es `tyre_01` y un `t2_1.jpg` suelto es `t2_1`.
 
 ```
 uv run rodi-score l3 --in samples/l3 --out out/l3 --orientation inner_left
 ```
 
-- `--orientation`: `inner_left` means the left third of the card (the "VEHICLE SIDE ←" end) is the inner zone, and `inner_right` means the opposite. The default is `unknown`, which reports the left third as inner and adds the warning `orientation unknown: inner/outer may be swapped`.
-- Each shot is checked on its own. A shot that fails gets `used: false` and a `reject_reason`, and the other shots still count. The reasons are:
+- `--orientation`: `inner_left` significa que el tercio izquierdo de la tarjeta (el extremo «VEHICLE SIDE ←») es la zona interior, e `inner_right` lo contrario. El valor por defecto es `unknown`, que da el tercio izquierdo como interior y añade el aviso `orientation unknown: inner/outer may be swapped`.
+- Cada foto se comprueba por separado. Una foto que falla recibe `used: false` y un `reject_reason`, y las demás siguen contando. Los motivos son:
   - `unreadable`
-  - `card_not_found`, `markers_too_small`, `card_tilted`, `reprojection_error`, `blurry` (several are joined with `,`)
-  - `tread_clipped` (the tread runs past the card's edge)
-  - `no_grooves_found` (no notch of 0.8 mm or more, so the tyre is worn out or there is no tread in view: never reported as OK)
-  - `implausible_profile` (not 2–6 grooves)
-- Across shots: the per-zone median, ignoring readings more than 0.5 mm from it. Depths are calibrated and then rounded to 0.1 mm for `depth_mm` and `min_mm`. The `traffic_light` comes from the **unrounded** calibrated minimum (so 2.96 mm is REPLACE even though it shows as 3.0): below 1.6 ILLEGAL, below 3 REPLACE, below 4 PLAN, otherwise OK.
-- `borrowed_zones`: a third of the tread with no detected groove takes the depth of the nearest groove, with the warning `no groove in the <zone> third; nearest groove used`. Grooves shallower than 0.8 mm are not detected, so an empty third may be worn out. If a zone is borrowed in every kept shot it is listed in `borrowed_zones`; its value stays in `depth_mm` (it is still graded) but it is left out of `min_mm` and the light, its confidence is halved, the light is **capped at PLAN** (never OK), and the warning `<zone> third: no groove detected — check by hand, possible wear below 0.8 mm` is added.
-- Status is `ok` when all 3 zones are measured and `partial` when 1–2 are. It is `failed` when none are, and then all depths are `null` and `engine` is `"fallback"`, meaning retake or enter by hand. This includes a tyre where no shot shows the card (`card_not_found`): it is `failed`, never `partial`. An internal error while measuring gives the same `failed` fallback with the warning `internal_error: <ErrorClass>`.
-- `raw_depth_mm` holds the fused depths before calibration (2 decimals) and is what `eval_l3 --fit` fits on.
+  - `card_not_found`, `markers_too_small`, `card_tilted`, `reprojection_error`, `blurry` (si hay varios, se unen con `,`)
+  - `tread_clipped` (la banda de rodadura se sale del borde de la tarjeta)
+  - `no_grooves_found` (ninguna muesca de 0,8 mm o más, así que el neumático está gastado o no hay dibujo a la vista: nunca se da como OK)
+  - `implausible_profile` (no hay entre 2 y 6 ranuras)
+- Entre fotos: la mediana por zona, ignorando las lecturas que se alejen más de 0,5 mm de ella. Las profundidades se calibran y luego se redondean a 0,1 mm en `depth_mm` y `min_mm`. El `traffic_light` sale del mínimo calibrado **sin redondear** (así, 2,96 mm es REPLACE aunque se muestre como 3,0): por debajo de 1,6 ILLEGAL, por debajo de 3 REPLACE, por debajo de 4 PLAN, y si no OK.
+- `borrowed_zones`: un tercio de la banda sin ranura detectada toma la profundidad de la ranura más cercana, con el aviso `no groove in the <zone> third; nearest groove used`. Las ranuras de menos de 0,8 mm no se detectan, así que un tercio vacío puede estar gastado. Si una zona se toma prestada en todas las fotos conservadas, aparece en `borrowed_zones`. Su valor se mantiene en `depth_mm` (se sigue puntuando), pero queda fuera de `min_mm` y del semáforo, su confianza se reduce a la mitad, el semáforo **se limita a PLAN** (nunca OK) y se añade el aviso `<zone> third: no groove detected — check by hand, possible wear below 0.8 mm`.
+- El estado es `ok` cuando se miden las 3 zonas y `partial` cuando se miden 1–2. Es `failed` cuando no se mide ninguna; entonces todas las profundidades son `null` y `engine` es `"fallback"`, lo que significa repetir la foto o introducir los datos a mano. Esto incluye un neumático en el que ninguna foto muestra la tarjeta (`card_not_found`): es `failed`, nunca `partial`. Un error interno al medir da el mismo `failed` de respaldo con el aviso `internal_error: <ErrorClass>`.
+- `raw_depth_mm` contiene las profundidades fusionadas antes de calibrar (2 decimales) y es lo que ajusta `eval_l3 --fit`.
 
 ```json
 {
@@ -151,54 +151,54 @@ uv run rodi-score l3 --in samples/l3 --out out/l3 --orientation inner_left
 }
 ```
 
-Confidence per zone is `clip(0.4·quality + 0.3·(1 − spread/0.5) + 0.3·min(n,3)/3, 0, 1)`. Here `n` is the number of shots kept, and quality comes from the marker reprojection error in mm. The envelope confidence is the mean over the 3 zones, with unmeasured zones counting as 0.
+La confianza por zona es `clip(0.4·calidad + 0.3·(1 − dispersión/0.5) + 0.3·min(n,3)/3, 0, 1)`. Aquí `n` es el número de fotos conservadas y la calidad sale del error de reproyección de los marcadores en mm. La confianza del sobre es la media de las 3 zonas, y las zonas sin medir cuentan como 0.
 
-### Second method: a €1 coin (no printing needed)
+### Segundo método: una moneda de 1 € (sin imprimir nada)
 
-Push a €1 coin upright into a groove until it touches the bottom, against the groove wall nearest the camera, and photograph its face square-on from the side of the tyre, about a hand's width away, **with the phone at tread height** (from above, the camera sees into the groove past the wall and the depth reads low). **One photo per zone**, named by zone:
+Mete una moneda de 1 € de canto en una ranura hasta que toque el fondo, apoyada en la pared de la ranura más cercana a la cámara, y fotografía su cara de frente desde el lado del neumático, a un palmo de distancia, **con el móvil a la altura de la banda de rodadura** (desde arriba, la cámara ve el interior de la ranura por encima de la pared y la profundidad sale baja). **Una foto por zona**, con el nombre de la zona:
 
 ```text
-in/t1_inner.jpg  in/t1_centre.jpg  in/t1_outer.jpg     # or in/t1/inner.jpg …
+in/t1_inner.jpg  in/t1_centre.jpg  in/t1_outer.jpg     # o in/t1/inner.jpg …
 ```
 
-Accepted zone names: `inner`/`int`/`interior`, `centre`/`center`/`centro`/`cen`, `outer`/`ext`/`exterior` (any case). `--method auto` (default) uses the coin when every photo of a tyre is named by zone, otherwise the card. `--method coin` forces it; then unnamed `_1`, `_2`, `_3` mean inner, centre, outer.
+Nombres de zona aceptados: `inner`/`int`/`interior`, `centre`/`center`/`centro`/`cen`, `outer`/`ext`/`exterior` (en mayúsculas o minúsculas). `--method auto` (por defecto) usa la moneda cuando todas las fotos de un neumático llevan nombre de zona, y si no, la tarjeta. `--method coin` la fuerza; entonces `_1`, `_2`, `_3` sin nombre significan interior, centro y exterior.
 
-How it measures (tuned on real photos: pale ring, centre often darker than the ring, light-grey rib tops, backgrounds of the same hue):
-1. The coin is found by shape (Hough circles), confirmed by colour only relatively (the ring is yellower than the centre), then its outer rim is refined sub-pixel on radial rays. The 23.25 mm diameter gives the scale.
-2. The hidden part is where the coin's colour disappears just inside the rim; the tread line passes through the points where it stops, then is refined along the ring's colour edge. Depth = radius − distance from the centre to that line. Phone rotation and a tilted tyre do not matter.
+Cómo mide (ajustado con fotos reales: anillo pálido, centro a menudo más oscuro que el anillo, tacos de color gris claro, fondos del mismo tono):
+1. La moneda se encuentra por su forma (círculos de Hough), se confirma por color solo de forma relativa (el anillo es más amarillo que el centro) y luego su borde exterior se afina a nivel de subpíxel con rayos radiales. El diámetro de 23,25 mm da la escala.
+2. La parte oculta es donde desaparece el color de la moneda justo dentro del borde. La línea de la banda de rodadura pasa por los puntos donde se corta, y luego se afina a lo largo del borde de color del anillo. Profundidad = radio − distancia del centro a esa línea. La rotación del móvil y un neumático inclinado no afectan.
 
-Engine `coin-1eur`. Synthetic accuracy (realistic colours, blur, noise, any rotation): worst error 0.1 mm. On the first real photos the coin and the tread line are found correctly; accuracy against a gauge is not measured yet.
+Motor `coin-1eur`. Precisión con imágenes sintéticas (colores realistas, desenfoque, ruido, cualquier rotación): error máximo de 0,1 mm. En las primeras fotos reales la moneda y la línea de la banda se encuentran bien; la precisión frente a un profundímetro aún no se ha medido.
 
-Reject reasons: `coin_not_found`, `coin_too_small` (radius under 100 px: get closer), `coin_tilted` (not face-on), `blurry`, `coin_not_in_groove` (no tread line across the coin), `implausible_depth` (outside 0.3–12 mm), `unreadable`.
+Motivos de rechazo: `coin_not_found`, `coin_too_small` (radio menor de 100 px: acércate), `coin_tilted` (no está de frente), `blurry`, `coin_not_in_groove` (ninguna línea de banda cruza la moneda), `implausible_depth` (fuera de 0,3–12 mm), `unreadable`.
 
-Limits: the coin must reach the groove floor (not resting on a wear bar), and the rib in front must be the tread surface. On a mounted tyre the inner groove is seen past the other ribs, which can read deeper if the crown is curved; with a loose tyre, shoot each groove from its own side. The coin has its own calibration: `--coin-calib FILE` or `COIN_CALIB_PATH`.
+Límites: la moneda tiene que llegar al fondo de la ranura (no apoyarse en un testigo de desgaste) y el taco de delante tiene que ser la superficie de la banda. En un neumático montado, la ranura interior se ve por encima de los otros tacos, lo que puede dar más profundidad si la banda es curva; con un neumático suelto, fotografía cada ranura desde su lado. La moneda tiene su propia calibración: `--coin-calib FICHERO` o `COIN_CALIB_PATH`.
 
-### Calibration
+### Calibración
 
-Depths are corrected as `a·raw + b` (clamped at 0). The calibration is looked up in this order:
+Las profundidades se corrigen como `a·bruto + b` (con mínimo 0). La calibración se busca en este orden:
 
-1. `--calib PATH`
-2. the `CALIB_PATH` setting (environment or `infra/.env`)
-3. the identity (`a = 1, b = 0`)
+1. `--calib RUTA`
+2. el ajuste `CALIB_PATH` (entorno o `infra/.env`)
+3. la identidad (`a = 1, b = 0`)
 
-The file is `{"id": "…", "a": 1.0, "b": 0.0}`, with `a` in [0.8, 1.25] and `|b| ≤ 1.0` mm. A missing or invalid file stops the run with exit code 1. Calibration files fitted on RODI data match `calibration*.json`, which is gitignored, so keep them out of commits.
+El fichero es `{"id": "…", "a": 1.0, "b": 0.0}`, con `a` en [0,8, 1,25] y `|b| ≤ 1,0` mm. Un fichero ausente o no válido detiene la ejecución con código de salida 1. Los ficheros de calibración ajustados con datos de RODI siguen el patrón `calibration*.json`, que está en `.gitignore`: no los subas.
 
-### `eval_l3`: accuracy against a depth gauge
+### `eval_l3`: precisión frente a un profundímetro
 
 ```
 uv run python -m rodi_score.eval_l3 --pred out/l3 --gauge gauge.csv
 uv run python -m rodi_score.eval_l3 --pred out/l3 --gauge gauge.csv --fit --out calibration.json
 ```
 
-`gauge.csv` has the columns `element_id,zone,gauge_mm`, where zone is `inner`, `centre` or `outer`. The tool prints MAE, bias (mean of pred − gauge), max |error|, % within 0.5 mm, % within 1.0 mm and n, overall and per zone. A gauge row whose prediction is `null` or absent counts under `missing` (coverage) and is left out of the MAE. Zones in `borrowed_zones` count in the MAE (that is what gets graded) but are left out of `--fit`, because their value is a neighbouring groove.
+`gauge.csv` tiene las columnas `element_id,zone,gauge_mm`, donde zone es `inner`, `centre` u `outer`. La herramienta muestra el MAE, el sesgo (media de predicción − profundímetro), el |error| máximo, el % dentro de 0,5 mm, el % dentro de 1,0 mm y n, en total y por zona. Una fila del profundímetro cuya predicción es `null` o no existe cuenta en `missing` (cobertura) y queda fuera del MAE. Las zonas de `borrowed_zones` cuentan en el MAE (es lo que se puntúa) pero quedan fuera de `--fit`, porque su valor es el de una ranura vecina.
 
-`--fit` refits on `raw_depth_mm`. By default it fits only the offset `b` (with `a = 1`). It fits `a` and `b` together only when all of these hold:
-- there are at least 8 points
-- the raw depths span at least 3 mm
-- the fitted `a` is within [0.8, 1.25]
-- its leave-one-out MAE beats the offset-only fit
+`--fit` reajusta sobre `raw_depth_mm`. Por defecto ajusta solo el desplazamiento `b` (con `a = 1`). Ajusta `a` y `b` juntos solo cuando se cumple todo esto:
+- hay al menos 8 puntos
+- las profundidades brutas abarcan al menos 3 mm
+- la `a` ajustada está en [0,8, 1,25]
+- su MAE con validación dejando uno fuera (*leave-one-out*) mejora el del ajuste solo de desplazamiento
 
-This is a safety rule. A slope fitted over a narrow range is noise, and it could turn a worn tyre into "OK". The `id` names the model used (`fit-offset-nN` or `fit-affine-nN`). The tool writes `{id, a, b}` and prints the leave-one-out MAE before (identity) and after (the returned model). If the fitted offset has `|b| > 1.0` mm the tool refuses to write a calibration and exits 1 with `calibration offset out of bounds — check gauge data` (it never clamps). `--calib` rejects a file whose `a` is outside [0.8, 1.25] or whose `|b|` is above 1.0. Then run `l3` again with `--calib calibration.json`.
+Es una regla de seguridad. Una pendiente ajustada sobre un rango estrecho es ruido y podría convertir un neumático gastado en «OK». El `id` indica el modelo usado (`fit-offset-nN` o `fit-affine-nN`). La herramienta escribe `{id, a, b}` y muestra el MAE *leave-one-out* antes (identidad) y después (el modelo devuelto). Si el desplazamiento ajustado tiene `|b| > 1,0` mm, la herramienta se niega a escribir la calibración y sale con 1 y `calibration offset out of bounds — check gauge data` (nunca recorta el valor). `--calib` rechaza un fichero cuya `a` esté fuera de [0,8, 1,25] o cuyo `|b|` supere 1,0. Después, vuelve a ejecutar `l3` con `--calib calibration.json`.
 
 ```
 L3 accuracy (pred - gauge, mm)
@@ -209,10 +209,10 @@ calibration fit-offset-n6: a=1.0000 b=-0.0133 (n=6) -> calibration.json
 LOO MAE before (identity on raw)=0.013 after=0.008
 ```
 
-### `eval_l5`: video damage detection against annotated sheets
+### `eval_l5`: detección de daños en vídeo frente a las hojas anotadas
 
 ```
 uv run python -m rodi_score.eval_l5 --videos DIR --truth truth.json --allow-external-ai
 ```
 
-`truth.json` maps each video file to its annotated damages, each with the zone ids that count as a hit: `{"car.mp4": [{"zones": ["rear_bumper", "tailgate"], "note": "…"}]}`. The tool runs the same pipeline as the app (sharpest frame per half second, the whole walkaround in one provider call) and prints, per video, found/annotated, extra detections and every detection with time, zone, type and confidence, then the total recall and precision. Without `--allow-external-ai` (and `PROVIDER=gemini`, `GEMINI_API_KEY`) nothing leaves the machine and it exits with code 2. A truth file built from RODI's sheets is RODI data: keep it out of git.
+`truth.json` asocia cada fichero de vídeo con sus daños anotados, cada uno con los ids de zona que cuentan como acierto: `{"car.mp4": [{"zones": ["rear_bumper", "tailgate"], "note": "…"}]}`. La herramienta ejecuta el mismo proceso que la app (el fotograma más nítido de cada medio segundo, toda la vuelta en una sola llamada al proveedor) y muestra, por vídeo, encontrados/anotados, detecciones extra y cada detección con instante, zona, tipo y confianza; al final, el *recall* y la precisión totales. Sin `--allow-external-ai` (y `PROVIDER=gemini`, `GEMINI_API_KEY`) nada sale de la máquina y termina con código 2. Un fichero de verdad construido a partir de las hojas de RODI son datos de RODI: no lo subas a git.
