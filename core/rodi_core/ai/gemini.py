@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Any
 from pydantic import BaseModel, ValidationError
 
 from .provider import ProviderError, prepare_image
-from .schemas import DamageAI, SidewallAI
+from .schemas import DamageAI, DamageRequest, SidewallAI
 
 if TYPE_CHECKING:
     from rodi_core.config import Settings
@@ -103,7 +103,8 @@ class GeminiProvider:
         return text.replace(key, "***") if key else text
 
     def _call(self, prompt: str, images: list[bytes], schema: type[BaseModel], extra: str = "",
-              labels: list[str] | None = None, timeout_s: int = TIMEOUT_S, high_res: bool = False) -> dict:
+              labels: list[str] | None = None, timeout_s: int = TIMEOUT_S, high_res: bool = False,
+              request_schema: type[BaseModel] | None = None) -> dict:
         key = self._key()
         parts: list[Any] = []
         try:
@@ -115,7 +116,7 @@ class GeminiProvider:
                 parts.append(types.Part.from_bytes(data=prepare_image(img), mime_type="image/jpeg"))
             config = types.GenerateContentConfig(
                 response_mime_type="application/json",
-                response_schema=schema,
+                response_schema=request_schema or schema,
                 http_options=types.HttpOptions(timeout=timeout_s * 1000),
                 media_resolution=types.MediaResolution.MEDIA_RESOLUTION_HIGH if high_res else None,
             )
@@ -159,4 +160,5 @@ class GeminiProvider:
 
     def detect_damage(self, frames: list[bytes], hints: list[str], labels: list[str] | None = None) -> dict:
         extra = "\n" + "\n".join(hints) if hints else ""
-        return self._call(DAMAGE_PROMPT, frames, DamageAI, extra, labels=labels, timeout_s=DAMAGE_TIMEOUT_S, high_res=True)
+        return self._call(DAMAGE_PROMPT, frames, DamageAI, extra, labels=labels, timeout_s=DAMAGE_TIMEOUT_S, high_res=True,
+                          request_schema=DamageRequest)

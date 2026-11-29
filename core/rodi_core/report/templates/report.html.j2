@@ -48,15 +48,13 @@
 {% if m.damages %}
 <section id="detalle" class="pb">
 <h2>Detalle de los desperfectos</h2>
-{% for d in m.damages %}{% set photos = d.overview_src or d.zoom_src %}<div class="detail{{ '' if photos else ' text-only' }}">
-  {% if photos %}
-  {% if d.overview_src %}<img src="{{ d.overview_src }}" alt="Vista general {{ d.n }}">{% else %}<div class="nophoto">Sin vista general</div>{% endif %}
-  {% if d.zoom_src %}<img src="{{ d.zoom_src }}" alt="Ampliación {{ d.n }}">{% else %}<div class="nophoto">Sin ampliación</div>{% endif %}
-  {% endif %}
+{% for d in m.damages %}{% set photos = d.overview_src or d.zoom_src %}{% set both = d.overview_src and d.zoom_src %}<div class="detail{{ '' if both else (' one-photo' if photos else ' text-only') }}">
+  {% if d.overview_src %}<img src="{{ d.overview_src }}" alt="Vista general {{ d.n }}">{% endif %}
+  {% if d.zoom_src %}<img src="{{ d.zoom_src }}" alt="Ampliación {{ d.n }}">{% endif %}
   <div><h3 style="margin:0"><span class="num">{{ d.n }}</span> {{ d.title }}</h3>
   <p>{{ d.description or d.type_es }}</p>
   <p><b>Estado:</b> <span class="st-{{ d.status }}"><b>{{ d.status_es }}</b></span></p>
-  {% if photos %}<p class="muted">Izquierda: vista general. Derecha: ampliación de la zona.</p>{% else %}<p class="muted">Sin foto: marcado en el diagrama del resumen.</p>{% endif %}</div>
+  {% if both %}<p class="muted">Izquierda: vista general. Derecha: ampliación de la zona.</p>{% elif not photos %}<p class="muted">Sin foto: marcado en el diagrama del resumen.</p>{% endif %}</div>
 </div>{% endfor %}
 </section>{% endif %}
 

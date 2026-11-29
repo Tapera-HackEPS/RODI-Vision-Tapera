@@ -8,7 +8,7 @@ from pathlib import Path
 import numpy as np
 import pillow_heif
 from fastapi import HTTPException, UploadFile
-from PIL import Image, ImageOps, UnidentifiedImageError
+from PIL import Image, ImageDraw, ImageOps, UnidentifiedImageError
 
 from app.models import Media
 
@@ -69,3 +69,18 @@ def store_crop(media: Media, box: list[float], media_dir: Path) -> Media:
         x1, y1, x2, y2 = crop_box((x1 + x2) / 2, (y1 + y2) / 2, w, h)
     crop = img.crop((int(x1 * w), int(y1 * h), int(x2 * w), int(y2 * h)))
     return store(crop, media_dir, media.inspection_id, "damage")
+
+
+def store_marked(media: Media, box: list[float], media_dir: Path) -> Media:
+    """Overview photo for a damage: a copy of the frame with a red circle around the box (the
+    frame itself stays clean for the video strip)."""
+    img = Image.open(media.path).convert("RGB")
+    w, h = img.size
+    x1, y1, x2, y2 = (min(max(v, 0.0), 1.0) for v in box)
+    cx, cy = (x1 + x2) / 2 * w, (y1 + y2) / 2 * h
+    short = min(w, h)
+    rx = max((x2 - x1) * w * 0.65, 0.06 * short)  # a little larger than the box, never a dot
+    ry = max((y2 - y1) * h * 0.65, 0.06 * short)
+    ImageDraw.Draw(img).ellipse((cx - rx, cy - ry, cx + rx, cy + ry), outline=(230, 30, 30),
+                                width=max(3, round(0.008 * short)))
+    return store(img, media_dir, media.inspection_id, "damage")

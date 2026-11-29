@@ -272,3 +272,22 @@ def test_damage_prompt_covers_wear_low_confidence_and_a_checklist():
     for must in ("amarillent", "descolorid", "reflejo", "confidence baja", "primeros", "retrovisores", "llantas",
                  "mismo sitio", "esquinas", "blanquecin", "mojado"):
         assert must in p, must
+
+
+def test_damage_request_schema_requires_box_and_frame(monkeypatch):
+    """Optional fields get skipped by the model: without a box the report has no zoom photo."""
+    seen = {}
+
+    class Models:
+        def generate_content(self, **kw):
+            seen.update(kw)
+            return FakeResponse(json.dumps({"detections": [{"type": "scratch"}], "warnings": []}))
+
+    client = type("C", (), {"models": Models()})()
+    monkeypatch.setattr(gemini_mod, "_make_client", lambda api_key: client)
+    p = get_provider(S(provider="gemini", allow_external_ai=True, gemini_api_key=KEY))
+    out = p.detect_damage([IMG], [])
+    det_schema = seen["config"].response_schema.model_json_schema()["$defs"]
+    item = next(v for k, v in det_schema.items() if "bbox_normalized" in v["properties"])
+    assert {"bbox_normalized", "image_index"} <= set(item["required"])
+    assert out["detections"][0]["bbox_normalized"] is None  # a reply without it is still accepted

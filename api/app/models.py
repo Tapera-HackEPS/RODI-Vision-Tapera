@@ -36,6 +36,9 @@ class Inspection(SQLModel, table=True):
     centre: str | None = None
     created_by: str | None = None  # Auth0 subject of the receptionist (None with auth off)
     created_by_name: str | None = None
+    video_ai: str | None = None  # 360° video AI pass: running | on | off | error
+    video_ai_note: str | None = None  # first provider warning, for the receptionist
+    video_run: str | None = None  # id of the latest upload: an older AI pass may not write
 
 
 class Tyre(SQLModel, table=True):

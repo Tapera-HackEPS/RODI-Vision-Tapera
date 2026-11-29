@@ -2,6 +2,9 @@ import cv2
 import numpy as np
 import pytest
 
+from sqlmodel import Session
+
+from app.models import Inspection
 from app.routers import video
 from rodi_core.damage.video import VideoDamage
 
@@ -23,6 +26,13 @@ def one_damage(frames):
                         bbox=[0.2, 0.3, 0.6, 0.7])], []
 
 
+def red_ring(client, media_id) -> bool:
+    """The overview photo of a damage has a red circle drawn around it."""
+    img = cv2.imdecode(np.frombuffer(client.get(f"/api/media/{media_id}").content, np.uint8), cv2.IMREAD_COLOR)
+    b, g, r = (img[:, :, i].astype(int) for i in range(3))
+    return int(((r > 180) & (g < 80) & (b < 80)).sum()) > 50
+
+
 def upload(client, insp, data, name="walk.mp4"):
     return client.post(f"/api/inspections/{insp}/video", files={"file": (name, data, "video/mp4")})
 
@@ -32,20 +42,25 @@ def test_video_gives_frames_and_pending_ai_damages(client, insp, tmp_path, monke
     r = upload(client, insp, video_bytes(tmp_path))
     assert r.status_code == 200, r.text
     body = r.json()
-    assert len(body["frames"]) == 8 and body["ai"] == "on"  # 2 per second
-    (d,) = body["damages"]
+    # frames come back at once; the AI runs in the background and its damages land on the inspection
+    assert len(body["frames"]) == 8 and body["ai"] == "running" and body["damages"] == []  # 2 per second
+    insp_json = client.get(f"/api/inspections/{insp}").json()
+    assert insp_json["video_ai"] == "on"
+    (d,) = insp_json["damages"]
     assert (d["zone"], d["status"], d["source"], d["confidence"]) == ("rear_bumper", "pending", "ai", "alta")
-    assert d["overview_media_id"] == body["frames"][1]["media_id"] and d["zoom_media_id"]
+    assert d["overview_media_id"] != body["frames"][1]["media_id"] and d["zoom_media_id"]  # marked copy
+    assert red_ring(client, d["overview_media_id"]) and not red_ring(client, body["frames"][1]["media_id"])
     assert d["video_t0"] == body["frames"][1]["t"] and d["video_t1"] == body["frames"][2]["t"]
     assert client.get(f"/api/inspections/{insp}/frames").json() == body["frames"]
     assert client.get(f"/api/media/{d['zoom_media_id']}").status_code == 200
-    assert client.get(f"/api/inspections/{insp}").json()["damages"][0]["id"] == d["id"]
 
 
 def test_without_ai_only_frames(client, insp, tmp_path, monkeypatch):
     monkeypatch.setattr(video, "video_damage_detector", lambda frames: ([], ["external AI disabled"]))
     body = upload(client, insp, video_bytes(tmp_path)).json()
-    assert body["ai"] == "off" and body["damages"] == [] and len(body["frames"]) == 8
+    assert body["damages"] == [] and len(body["frames"]) == 8
+    i = client.get(f"/api/inspections/{insp}").json()
+    assert i["video_ai"] == "off" and i["damages"] == []
 
 
 def test_not_a_video_is_415(client, insp):
@@ -67,7 +82,8 @@ def test_video_too_big_is_413(settings, tmp_path):
 
 def test_new_video_replaces_frames_and_old_ai_suggestions(client, insp, tmp_path, monkeypatch):
     monkeypatch.setattr(video, "video_damage_detector", one_damage)
-    first = upload(client, insp, video_bytes(tmp_path)).json()
+    upload(client, insp, video_bytes(tmp_path))
+    first = client.get(f"/api/inspections/{insp}").json()
     client.patch(f"/api/damages/{first['damages'][0]['id']}", json={"status": "confirmed"})
     client.post(f"/api/inspections/{insp}/damages", json={"zone": "hood", "type": "chip"})
     monkeypatch.setattr(video, "video_damage_detector", one_damage)
@@ -85,7 +101,8 @@ def test_damage_tagged_on_a_frame(client, insp, tmp_path, monkeypatch):
                     json={"zone": "front_right_door", "type": "scratch", "frame_id": frame["media_id"], "point": [0.5, 0.4]})
     assert r.status_code == 200, r.text
     d = r.json()
-    assert d["overview_media_id"] == frame["media_id"] and d["zoom_media_id"]
+    assert d["overview_media_id"] != frame["media_id"] and d["zoom_media_id"]
+    assert red_ring(client, d["overview_media_id"]) and not red_ring(client, frame["media_id"])
     assert d["video_t0"] == d["video_t1"] == frame["t"] and d["source"] == "manual"
 
 
@@ -118,9 +135,24 @@ def test_the_video_file_itself_is_never_served(client, insp, tmp_path, monkeypat
 def test_provider_failure_is_reported_not_hidden(client, insp, tmp_path, monkeypatch, caplog):
     monkeypatch.setattr(video, "video_damage_detector",
                         lambda frames: ([], ["frames 0-3: Gemini request failed: 403 PERMISSION_DENIED"]))
-    body = upload(client, insp, video_bytes(tmp_path)).json()
-    assert body["ai"] == "error" and "PERMISSION_DENIED" in body["warnings"][0]
+    upload(client, insp, video_bytes(tmp_path))
+    i = client.get(f"/api/inspections/{insp}").json()
+    assert i["video_ai"] == "error" and "PERMISSION_DENIED" in i["video_ai_note"]
     assert "PERMISSION_DENIED" in caplog.text
+
+
+def test_results_of_a_replaced_video_are_dropped(client, insp, tmp_path, monkeypatch):
+    """A slow AI pass that finishes after a new upload must not add damages from the old video."""
+    monkeypatch.setattr(video, "video_damage_detector", lambda frames: ([], []))
+    upload(client, insp, video_bytes(tmp_path))
+    frames = client.get(f"/api/inspections/{insp}/frames").json()
+    monkeypatch.setattr(video, "video_damage_detector", one_damage)
+    (tmp_path / "w.mp4").write_bytes(video_bytes(tmp_path))
+    kf = video.extract_keyframes(tmp_path / "w.mp4")
+    video.analyse(client.app.state.engine, client.app.state.settings.media_dir, insp, "an-old-run",
+                  kf, [f["media_id"] for f in frames])
+    i = client.get(f"/api/inspections/{insp}").json()
+    assert i["damages"] == [] and i["video_ai"] == "on"
 
 
 def test_concurrent_uploads_do_not_share_a_temp_file(tmp_path):
@@ -136,3 +168,22 @@ def test_concurrent_uploads_do_not_share_a_temp_file(tmp_path):
 
     pa, pb = asyncio.run(both())
     assert pa != pb and pa.read_bytes() == b"a" * 10 and pb.read_bytes() == b"b" * 10
+
+
+def test_an_ai_pass_cut_by_a_restart_is_not_left_running(tmp_path):
+    from fastapi.testclient import TestClient
+
+    from app.main import create_app
+    from app.settings import ApiSettings
+
+    st = ApiSettings(_env_file=None, db_path=tmp_path / "r.db", media_dir=tmp_path / "m")
+    with TestClient(create_app(st)) as c:
+        i = c.post("/api/inspections", json={"plate": "1"}).json()["id"]
+        with Session(c.app.state.engine) as s:
+            row = s.get(Inspection, i)
+            row.video_ai = "running"
+            s.add(row)
+            s.commit()
+    with TestClient(create_app(st)) as c:  # the server restarts: the background pass is gone
+        got = c.get(f"/api/inspections/{i}").json()
+    assert got["video_ai"] == "error" and "vuelve a subir" in got["video_ai_note"]

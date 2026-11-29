@@ -13,7 +13,7 @@ from app.db import get_session
 from app.models import Damage, Media, VideoFrame
 from app.routers.inspections import get_inspection
 from app.schemas import DamageOut, damage_out
-from app.storage import crop_box, read_image, store, store_crop
+from app.storage import crop_box, read_image, store, store_crop, store_marked
 
 router = APIRouter(prefix="/api")
 Severity = Literal["minor", "moderate", "severe", "unknown"]
@@ -87,9 +87,11 @@ def add_damage(inspection_id: str, body: DamageIn, request: Request, s: Session 
         if body.point:
             with Image.open(media.path) as im:
                 box = crop_box(body.point[0], body.point[1], *im.size)
-            zoom = store_crop(media, box, request.app.state.settings.media_dir)
+            media_dir = request.app.state.settings.media_dir
+            zoom, marked = store_crop(media, box, media_dir), store_marked(media, box, media_dir)
             s.add(zoom)
-            d.zoom_media_id, d.bbox = zoom.id, json.dumps(box)
+            s.add(marked)
+            d.zoom_media_id, d.overview_media_id, d.bbox = zoom.id, marked.id, json.dumps(box)
     s.add(d)
     s.commit()
     s.refresh(d)

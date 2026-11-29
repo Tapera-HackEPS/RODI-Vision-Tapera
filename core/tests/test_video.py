@@ -125,3 +125,15 @@ def test_whole_walkaround_goes_in_one_call_with_time_labels():
 def test_default_sampling_gives_two_views_per_second(tmp_path):
     frames = extract_keyframes(make_video(tmp_path / "v.mp4", seconds=4))
     assert len(frames) == 8
+
+
+def test_box_on_the_0_1000_scale_or_inverted_is_fixed_or_dropped():
+    frames = [kf(t) for t in range(3)]
+    p = FakeProvider([{"detections": [det(0, "hood", bbox=[100, 200, 300, 400]),
+                                      det(1, "roof", bbox=[0.6, 0.5, 0.4, 0.7]),
+                                      det(2, "tailgate", bbox=[0.1, 0.2, 0.1, 0.2])]}])
+    dmg, _ = detect_video_damage(frames, p, batch=6)
+    by_zone = {d.zone: d.bbox for d in dmg}
+    assert by_zone["hood"] == [0.1, 0.2, 0.3, 0.4]
+    assert by_zone["roof"] == [0.4, 0.5, 0.6, 0.7]  # corners swapped: still the same box
+    assert by_zone["tailgate"] is None  # zero area: no zoom rather than a wrong one

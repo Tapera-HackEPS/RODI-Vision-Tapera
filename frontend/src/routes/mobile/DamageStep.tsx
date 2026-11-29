@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../../api/client";
-import type { Damage, Frame, Vocab } from "../../api/types";
+import type { Damage, Frame, Inspection, Vocab } from "../../api/types";
 import { clock } from "../../app/labels";
 import { useInspection } from "../../app/useInspection";
 import { CarDiagram, type Highlight } from "../../components/CarDiagram";
@@ -9,6 +9,22 @@ import { FrameTagger } from "../../components/FrameTagger";
 import { PhotoInput } from "../../components/PhotoInput";
 
 export const AI_PENDING = "Sugerencia de IA — pendiente de confirmación";
+export const VIDEO_POLL = { ms: 4000 };  // how often to ask whether the background AI pass is done
+
+/** What the AI made of the 360° video, from the inspection itself (so it survives leaving the screen). */
+function videoMessage(i: Inspection): string | null {
+  const ai = i.damages.filter((d) => d.source === "ai");
+  const n = ai.filter((d) => d.status === "pending").length;
+  switch (i.video_ai) {
+    case "running": return "La IA está revisando el vídeo. Puedes seguir con los neumáticos: sus propuestas aparecerán aquí.";
+    case "error": return `La IA no ha podido analizar el vídeo (${i.video_ai_note ?? "error desconocido"}). Toca un fotograma para marcar los daños a mano, o vuelve a subirlo.`;
+    case "off": return "Vídeo listo. Toca un fotograma donde veas un daño para marcarlo.";
+    case "on": return n ? `La IA ha encontrado ${n} posible${n > 1 ? "s" : ""} daño${n > 1 ? "s" : ""}: revísalo${n > 1 ? "s" : ""} abajo. Toca un fotograma para añadir otro.`
+      : ai.length ? "Propuestas de la IA revisadas. Toca un fotograma si ves algo más."
+      : "La IA no ha visto daños. Revisa los fotogramas y toca uno si ves algo.";
+    default: return null;
+  }
+}
 
 function Chips({ options, value, onChange }: { options: Record<string, string>; value: string; onChange: (v: string) => void }) {
   return (
@@ -72,24 +88,22 @@ export function DamageStep({ inspectionId }: { inspectionId: string }) {
   const [notice, setNotice] = useState<string | null>(null);
   const [frames, setFrames] = useState<Frame[]>([]);
   const [videoBusy, setVideoBusy] = useState(false);
-  const [videoNotice, setVideoNotice] = useState<string | null>(null);
   const [tagging, setTagging] = useState<Frame | null>(null);
   const [fromFrame, setFromFrame] = useState<{ frame: Frame; point: [number, number] | null } | null>(null);
   useEffect(() => { api.vocab().then(setVocab).catch((e) => setActionError(e.message)); }, []);
   useEffect(() => { api.frames(inspectionId).then(setFrames).catch(() => setFrames([])); }, [inspectionId]);
+  const aiRunning = data?.video_ai === "running";
+  useEffect(() => {
+    if (!aiRunning) return;
+    const t = setInterval(() => { void reload(); }, VIDEO_POLL.ms);
+    return () => clearInterval(t);
+  }, [aiRunning, reload]);
 
   async function video(files: File[]) {
-    setVideoBusy(true); setVideoNotice(null); setActionError(null);
+    setVideoBusy(true); setActionError(null);
     try {
       const r = await api.uploadVideo(inspectionId, files[0]);
       setFrames(r.frames);
-      const n = r.damages.length;
-      setVideoNotice(r.ai === "error"
-        ? `La IA no ha podido analizar el vídeo (${r.warnings[0] ?? "error desconocido"}). Toca un fotograma para marcar los daños a mano, o vuelve a subirlo.`
-        : r.ai === "off"
-        ? "Vídeo listo. Toca un fotograma donde veas un daño para marcarlo."
-        : n ? `La IA ha encontrado ${n} posible${n > 1 ? "s" : ""} daño${n > 1 ? "s" : ""}: revísalo${n > 1 ? "s" : ""} abajo. Toca un fotograma para añadir otro.`
-          : "La IA no ha visto daños. Revisa los fotogramas y toca uno si ves algo.");
       await reload();
     } catch (e) { setActionError((e as Error).message); } finally { setVideoBusy(false); }
   }
@@ -130,7 +144,7 @@ export function DamageStep({ inspectionId }: { inspectionId: string }) {
         <b id="video-title">Vuelta de 360° en vídeo</b>
         <p className="muted" style={{ margin: 0 }}>Graba el coche entero dando una vuelta despacio, a unos 2 metros, sin cortar.</p>
         {videoBusy ? (
-          <p className="row muted" aria-live="polite" style={{ flex: "none", margin: 0 }}><span className="spinner" /> Analizando el vídeo… puede tardar un minuto.</p>
+          <p className="row muted" aria-live="polite" style={{ flex: "none", margin: 0 }}><span className="spinner" /> Subiendo el vídeo y sacando los fotogramas…</p>
         ) : (
           <div className="row">
             <PhotoInput kind="video-record" accept="video/*" label={frames.length ? "Grabar otra vez" : "Grabar vuelta 360°"}
@@ -138,7 +152,9 @@ export function DamageStep({ inspectionId }: { inspectionId: string }) {
             <PhotoInput kind="video-upload" accept="video/*" capture={false} label="Subir vídeo" primary={false} onFiles={video} />
           </div>
         )}
-        {videoNotice && <p className="video-notice" role="status">{videoNotice}</p>}
+        {videoMessage(data) && (
+          <p className="video-notice" role="status">{aiRunning && <span className="spinner" />} {videoMessage(data)}</p>
+        )}
         {frames.length > 0 && (
           <div className="frame-strip">
             {frames.map((f) => (

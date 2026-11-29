@@ -139,6 +139,20 @@ def _jpeg(img: np.ndarray) -> bytes:
     return prepare_image(buf.tobytes())
 
 
+def _box(b: list[float] | None) -> list[float] | None:
+    """Model box -> [x1, y1, x2, y2] in 0..1. Accepts the 0..1000 scale and swapped corners;
+    an empty or out-of-frame box gives None (no zoom photo rather than a wrong one)."""
+    if not b or len(b) != 4:
+        return None
+    if max(b) > 1.5:
+        b = [v / 1000 for v in b]
+    x1, x2 = sorted(min(max(v, 0.0), 1.0) for v in (b[0], b[2]))
+    y1, y2 = sorted(min(max(v, 0.0), 1.0) for v in (b[1], b[3]))
+    if x2 - x1 < 0.01 or y2 - y1 < 0.01:
+        return None
+    return [round(x1, 4), round(y1, 4), round(x2, 4), round(y2, 4)]
+
+
 def detect_video_damage(frames: list[Keyframe], provider: VisionProvider,
                         batch: int = 120) -> tuple[list[VideoDamage], list[str]]:
     """Ask the provider about the keyframes (the whole walkaround in one call by default, so the
@@ -165,7 +179,7 @@ def detect_video_damage(frames: list[Keyframe], provider: VisionProvider,
                 continue
             k = start + i
             sev = d.severity if d.severity in ("minor", "moderate", "severe") else "unknown"
-            bbox = d.bbox_normalized if d.bbox_normalized and len(d.bbox_normalized) == 4 else None
+            bbox = _box(d.bbox_normalized)
             sightings.append((k, VideoDamage(zone=zone, type=_type(d.type), description=d.description,
                                              severity=sev, confidence=_confidence(d.confidence),
                                              t0=frames[k].t, t1=frames[k].t, frame_index=k, bbox=bbox),

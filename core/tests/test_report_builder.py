@@ -104,3 +104,10 @@ def test_intake_sheet_table():
     html = render_intake(m)
     assert "Dónde se ve" in html and "0:44-0:52" in html
     assert re.search(r">\s*Media\s*<", html)
+
+
+def test_damage_without_zoom_shows_only_the_overview():
+    m = build_report(INSP, [], [damage("hood", overview_src="/api/media/a")], T)
+    detail = render_report(m).split('id="detalle"')[1]
+    assert "Sin ampliación" not in detail and "Izquierda" not in detail
+    assert 'alt="Vista general 1"' in detail

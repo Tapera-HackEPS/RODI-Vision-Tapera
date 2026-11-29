@@ -3,21 +3,23 @@ from __future__ import annotations
 
 import json
 import logging
+import time
 import uuid
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
+from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from PIL import Image
 from pydantic import BaseModel
 from rodi_core.damage.video import Keyframe, VideoDamage, detect_video_damage, extract_keyframes
+from sqlalchemy import Engine
 from sqlmodel import Session, select
 
 from app.db import get_session
-from app.models import Damage, Media, VideoFrame
+from app.models import Damage, Inspection, Media, VideoFrame
 from app.routers.inspections import get_inspection
-from app.schemas import DamageOut, damage_out
-from app.storage import store, store_crop
+from app.schemas import DamageOut
+from app.storage import store, store_crop, store_marked
 
 router = APIRouter(prefix="/api")
 log = logging.getLogger("rodi.video")
@@ -32,7 +34,7 @@ class FrameOut(BaseModel):
 class VideoOut(BaseModel):
     frames: list[FrameOut]
     damages: list[DamageOut]
-    ai: str  # on | off | error (the provider failed on every frame: see warnings)
+    ai: str  # running: the AI pass goes on in the background; its result is Inspection.video_ai
     warnings: list[str]
 
 
@@ -65,8 +67,8 @@ async def save_video(file: UploadFile, folder: Path, max_mb: int) -> Path:
 
 
 @router.post("/inspections/{inspection_id}/video", response_model=VideoOut)
-async def upload_video(inspection_id: str, request: Request, file: UploadFile = File(...),
-                       s: Session = Depends(get_session)):
+async def upload_video(inspection_id: str, request: Request, background: BackgroundTasks,
+                       file: UploadFile = File(...), s: Session = Depends(get_session)):
     get_inspection(s, inspection_id)
     st = request.app.state.settings
     folder = Path(st.media_dir) / inspection_id
@@ -76,7 +78,6 @@ async def upload_video(inspection_id: str, request: Request, file: UploadFile = 
     except ValueError:
         tmp.unlink(missing_ok=True)
         raise HTTPException(415, "El archivo no es un vídeo válido (usa MP4 o MOV).") from None
-    dmg, warnings = await run_in_threadpool(video_damage_detector, frames)
 
     # A new video replaces the old one: its frames and its unreviewed AI suggestions.
     for old in s.exec(select(VideoFrame).where(VideoFrame.inspection_id == inspection_id)).all():
@@ -94,28 +95,53 @@ async def upload_video(inspection_id: str, request: Request, file: UploadFile = 
         s.add(m)
         s.add(VideoFrame(inspection_id=inspection_id, media_id=m.id, t=f.t))
         media.append(m)
-    s.flush()
-    created = []
-    for v in dmg:
-        overview = media[v.frame_index]
-        zoom = store_crop(overview, v.bbox, st.media_dir) if v.bbox else None
-        if zoom:
-            s.add(zoom)
-        d = Damage(inspection_id=inspection_id, zone=v.zone, type=v.type, severity=v.severity,
-                   confidence=v.confidence, status="pending", source="ai", description=v.description,
-                   video_t0=v.t0, video_t1=v.t1, overview_media_id=overview.id,
-                   zoom_media_id=zoom.id if zoom else None, bbox=json.dumps(v.bbox) if v.bbox else None)
-        s.add(d)
-        created.append(d)
+    run = uuid.uuid4().hex  # a newer upload changes it: a slower, older AI pass then writes nothing
+    insp = get_inspection(s, inspection_id)
+    insp.video_ai, insp.video_ai_note, insp.video_run = "running", None, run
+    s.add(insp)
     s.commit()
-    for d in created:
-        s.refresh(d)
-    ai_off = warnings == ["external AI disabled"]
-    failed = not ai_off and not created and any(w.startswith("frames ") for w in warnings)
-    for w in [] if ai_off else warnings:
-        log.warning("video %s: %s", inspection_id, w)  # provider errors are already key-redacted
-    return VideoOut(frames=frames_of(s, inspection_id), damages=[damage_out(d) for d in created],
-                    ai="off" if ai_off else "error" if failed else "on", warnings=[] if ai_off else warnings)
+    # The AI pass can take minutes: the receptionist gets the frames now and carries on.
+    background.add_task(analyse, request.app.state.engine, st.media_dir, inspection_id, run, frames,
+                        [m.id for m in media])
+    return VideoOut(frames=frames_of(s, inspection_id), damages=[], ai="running", warnings=[])
+
+
+def analyse(engine: Engine, media_dir: Path, inspection_id: str, run: str, frames: list[Keyframe],
+            media_ids: list[str]) -> None:
+    """Background AI pass over the keyframes: pending damages + the inspection's video_ai state."""
+    t0 = time.monotonic()
+    try:
+        dmg, warnings = video_damage_detector(frames)
+    except Exception as e:  # never leave the inspection stuck in "running"
+        dmg, warnings = [], [f"frames 0-{len(frames) - 1}: {type(e).__name__}"]
+    with Session(engine) as s:
+        insp = s.get(Inspection, inspection_id)
+        if insp is None or insp.video_run != run:
+            log.info("video %s: AI result of a replaced video dropped", inspection_id)
+            return
+        created = 0
+        for v in dmg:
+            overview = s.get(Media, media_ids[v.frame_index])
+            zoom = store_crop(overview, v.bbox, media_dir) if v.bbox else None
+            if zoom:
+                s.add(zoom)
+                overview = store_marked(overview, v.bbox, media_dir)
+                s.add(overview)
+            s.add(Damage(inspection_id=inspection_id, zone=v.zone, type=v.type, severity=v.severity,
+                         confidence=v.confidence, status="pending", source="ai", description=v.description,
+                         video_t0=v.t0, video_t1=v.t1, overview_media_id=overview.id,
+                         zoom_media_id=zoom.id if zoom else None, bbox=json.dumps(v.bbox) if v.bbox else None))
+            created += 1
+        ai_off = warnings == ["external AI disabled"]
+        failed = not ai_off and not created and any(w.startswith("frames ") for w in warnings)
+        for w in [] if ai_off else warnings:
+            log.warning("video %s: %s", inspection_id, w)  # provider errors are already key-redacted
+        state = insp.video_ai = "off" if ai_off else "error" if failed else "on"
+        insp.video_ai_note = None if ai_off or not warnings else warnings[0][:300]
+        s.add(insp)
+        s.commit()
+    log.info("video %s: AI %s, %d damages, %d frames, %.0f s", inspection_id, state, created,
+             len(frames), time.monotonic() - t0)
 
 
 @router.get("/inspections/{inspection_id}/frames", response_model=list[FrameOut])
