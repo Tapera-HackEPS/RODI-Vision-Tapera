@@ -13,6 +13,9 @@ if TYPE_CHECKING:
     from rodi_core.config import Settings
 
 TIMEOUT_S = 30
+SIDEWALL_TIMEOUT_S = 20  # one try only: the receptionist waits on it (the phone gives up at 90 s)
+QUOTA_PAUSE_S = 600  # after "requests per day" exhausted, don't call (and wait on) Gemini for this long
+_quota_until = 0.0  # module-level: a provider is built per request
 DAMAGE_TIMEOUT_S = 240  # the whole walkaround (up to ~90 frames) in one request
 MAX_RETRIES = 2
 BACKOFF_BASE_S = 1.0
@@ -85,6 +88,12 @@ def _retryable(exc: BaseException) -> bool:
     return isinstance(code, int) and (code == 429 or 500 <= code < 600)
 
 
+def _daily_quota(exc: BaseException) -> bool:
+    """429 for the per-day free-tier limit: retrying cannot help until the quota resets."""
+    msg = str(exc).lower()
+    return getattr(exc, "code", None) == 429 and ("per day" in msg or "perday" in msg)
+
+
 class GeminiProvider:
     def __init__(self, settings: Settings, sleep: Callable[[float], None] = time.sleep):
         # No client, no import, no network here. The client is built on first use.
@@ -104,8 +113,11 @@ class GeminiProvider:
 
     def _call(self, prompt: str, images: list[bytes], schema: type[BaseModel], extra: str = "",
               labels: list[str] | None = None, timeout_s: int = TIMEOUT_S, high_res: bool = False,
-              request_schema: type[BaseModel] | None = None) -> dict:
+              request_schema: type[BaseModel] | None = None, retries: int = MAX_RETRIES) -> dict:
+        global _quota_until
         key = self._key()
+        if time.monotonic() < _quota_until:
+            raise ProviderError("Gemini daily quota exhausted: try again later")
         parts: list[Any] = []
         try:
             from google.genai import types
@@ -131,7 +143,7 @@ class GeminiProvider:
         contents = [prompt + extra, *parts]
 
         failure: str | None = None
-        for attempt in range(MAX_RETRIES + 1):
+        for attempt in range(retries + 1):
             try:
                 if self._client is None:
                     self._client = _make_client(key)
@@ -143,7 +155,10 @@ class GeminiProvider:
                 raise
             except Exception as e:
                 failure = self._redact(f"{type(e).__name__}: {e}", key)
-                if not _retryable(e) or attempt == MAX_RETRIES:
+                if _daily_quota(e):
+                    _quota_until = time.monotonic() + QUOTA_PAUSE_S
+                    break
+                if not _retryable(e) or attempt == retries:
                     break
                 self._sleep(BACKOFF_BASE_S * (2**attempt))
         raise ProviderError(f"Gemini request failed: {failure}")
@@ -156,7 +171,7 @@ class GeminiProvider:
         raise ProviderError("Gemini returned invalid JSON for the expected schema")
 
     def read_sidewall(self, img: bytes) -> dict:
-        return self._call(SIDEWALL_PROMPT, [img], SidewallAI)
+        return self._call(SIDEWALL_PROMPT, [img], SidewallAI, timeout_s=SIDEWALL_TIMEOUT_S, retries=0)
 
     def detect_damage(self, frames: list[bytes], hints: list[str], labels: list[str] | None = None) -> dict:
         extra = "\n" + "\n".join(hints) if hints else ""

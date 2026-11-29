@@ -60,6 +60,7 @@ class FakeAPIError(Exception):
 def gemini(monkeypatch, behaviour, key=KEY):
     client = FakeClient(behaviour)
     monkeypatch.setattr(gemini_mod, "_make_client", lambda api_key: client)
+    monkeypatch.setattr(gemini_mod, "_quota_until", 0.0)
     sleeps = []
     p = get_provider(S(provider="gemini", allow_external_ai=True, gemini_api_key=key))
     p._sleep = sleeps.append
@@ -141,9 +142,38 @@ def test_gemini_timeout_raises_provider_error_after_3_attempts(monkeypatch):
 
     p, client, sleeps = gemini(monkeypatch, b)
     with pytest.raises(ProviderError):
-        p.read_sidewall(IMG)
+        p.detect_damage([IMG], [])
     assert client.models.calls == 3
     assert len(sleeps) == 2 and sleeps[1] > sleeps[0]
+
+
+def test_sidewall_fallback_is_one_short_try(monkeypatch):
+    """The receptionist is waiting on the sidewall: 3 x 30 s on an overloaded model outlasts the phone."""
+    seen = []
+
+    def b(n):
+        raise FakeAPIError(503, "UNAVAILABLE: high demand")
+
+    p, client, sleeps = gemini(monkeypatch, b)
+    real = client.models.generate_content
+    client.models.generate_content = lambda **kw: (seen.append(kw["config"].http_options.timeout), real(**kw))[1]
+    with pytest.raises(ProviderError):
+        p.read_sidewall(IMG)
+    assert client.models.calls == 1 and sleeps == []
+    assert seen[0] <= 25_000
+
+
+def test_daily_quota_exhausted_skips_gemini_for_a_while(monkeypatch):
+    def b(n):
+        raise FakeAPIError(429, "RESOURCE_EXHAUSTED: Generate content requests per day limit exceeded on Free Tier")
+
+    p, client, _ = gemini(monkeypatch, b)
+    with pytest.raises(ProviderError):
+        p.read_sidewall(IMG)
+    calls = client.models.calls
+    with pytest.raises(ProviderError, match="quota"):
+        p.detect_damage([IMG], [])  # fails at once: no waiting on a call that cannot succeed
+    assert client.models.calls == calls == 1
 
 
 def test_gemini_retries_on_429_then_succeeds(monkeypatch):
@@ -196,7 +226,7 @@ def test_gemini_httpx_timeout_retried_3_times(monkeypatch):
 
     p, client, sleeps = gemini(monkeypatch, b)
     with pytest.raises(ProviderError):
-        p.read_sidewall(IMG)
+        p.detect_damage([IMG], [])
     assert client.models.calls == 3 and len(sleeps) == 2
 
 
@@ -208,7 +238,7 @@ def test_gemini_httpx_connect_error_retried(monkeypatch):
 
     p, client, _ = gemini(monkeypatch, b)
     with pytest.raises(ProviderError):
-        p.read_sidewall(IMG)
+        p.detect_damage([IMG], [])
     assert client.models.calls == 3
 
 

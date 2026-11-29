@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI
@@ -11,7 +12,19 @@ from app.routers import damages, dashboard, inspections, reports, tread, tyres, 
 from app.settings import ApiSettings
 
 
+def _app_logging() -> None:
+    """INFO for the app's own loggers (rodi.*): timings of the video AI pass and sidewall reads."""
+    log = logging.getLogger("rodi")
+    log.setLevel(logging.INFO)
+    if not log.handlers:
+        h = logging.StreamHandler()
+        h.setFormatter(logging.Formatter("%(levelname)s:     %(name)s: %(message)s"))
+        log.addHandler(h)
+        log.propagate = False
+
+
 def create_app(settings: ApiSettings | None = None) -> FastAPI:
+    _app_logging()
     settings = settings or ApiSettings()
 
     @asynccontextmanager
