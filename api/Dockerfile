@@ -13,7 +13,7 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends libglib2.0-0 tzdata \
     && rm -rf /var/lib/apt/lists/* \
     && useradd --create-home --uid 10001 app \
-    && mkdir /data /media && chown app /data /media
+    && mkdir -p /data /media && chown app /data /media
 COPY --from=builder --chown=app:app /app/.venv /app/.venv
 ENV PATH="/app/.venv/bin:$PATH" PYTHONUNBUFFERED=1 ALLOW_EXTERNAL_AI=false \
     DB_PATH=/data/rodi.db MEDIA_DIR=/media TZ=Europe/Madrid
