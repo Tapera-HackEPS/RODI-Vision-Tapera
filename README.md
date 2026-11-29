@@ -1,101 +1,101 @@
 # Rodi Vision
 
-HackEPS 2026, Rodi Motor Services challenge.
+HackEPS 2026, reto de Rodi Motor Services.
 
-A phone web app for the receptionist (4 sidewalls, 4 treads with the RODI card, damages on a car diagram, customer report) and a dashboard for the workshop manager on a PC. The same URL picks the view: phones get `/m`, PCs get `/d` (`?view=mobile|dashboard` or the header button to switch).
+Una app web para el móvil del recepcionista (4 flancos, 4 dibujos de neumático con la tarjeta RODI, daños sobre un diagrama del coche, informe para el cliente) y un panel para el jefe de taller en el PC. La misma URL elige la vista: los móviles van a `/m` y los PC a `/d` (`?view=mobile|dashboard` o el botón de la cabecera para cambiar).
 
-## How to use it
+## Cómo se usa
 
-Open the app on a phone (same Wi-Fi as the laptop running it, or the `infra/tunnel.sh` HTTPS link) and on a PC. The phone opens the **receptionist flow**, the PC opens the **manager dashboard**; the header button switches, and `?view=mobile|dashboard` forces one. The full receptionist guide, in Spanish, is inside the app (the **?** button, `/m/guia`).
+Abre la app en un móvil (en la misma Wi-Fi que el portátil que la ejecuta, o con el enlace HTTPS de `infra/tunnel.sh`) y en un PC. El móvil abre el **flujo de recepción** y el PC el **panel del jefe de taller**; el botón de la cabecera cambia de vista y `?view=mobile|dashboard` fuerza una. La guía completa del recepcionista está dentro de la app (el botón **?**, `/m/guia`).
 
-1. **Start**: type the plate, tap *Empezar recepción*. Everything is saved on the server, so a closed page resumes from *Seguir con una recepción abierta*.
-2. **Tyres** (tap each of the 4 tyres on the car):
-   - *Flanco*: photo of the size and DOT. If it can't be read, type them in the form.
-   - *Dibujo*, two ways (switch at the top, remembered):
-     - *Moneda 1 €* (default, no printing): a €1 coin pushed upright into the groove, one face-on photo per zone (interior, centro, exterior).
-     - *Tarjeta*: 1–3 photos of the printed RODI card held edge-on against the tread (≈40 cm, 2× zoom, the 4 black squares visible).
-     A bad photo shows the reason and *Repetir foto*; *Introducir a mano* takes gauge readings.
-   - Result: depth in 3 zones and the traffic light (Ilegal < 1.6 mm, Sustituir < 3, Planificar < 4 or a zone not measured, Correcto ≥ 4).
-3. **Damages** (level 5):
-   - *Grabar vuelta 360°* (or *Subir vídeo*): one slow walk around the car. The server keeps the sharpest frame of each half second, up to 90 (OpenCV, local) and shows them as a strip.
-   - Tap a frame, tap the damage on it, pick the zone: the damage is saved with that frame, a zoom crop and the video time ("Dónde se ve" on the workshop sheet).
-   - With an AI provider allowed (`PROVIDER=gemini` + `ALLOW_EXTERNAL_AI=true`), the frames are also sent to it and its findings arrive as *pendiente de verificar* with photo and time: *Confirmar* or *Borrar*. Off by default, so without it the video still gives frames for manual tagging.
-   - Without a video: tap the zone on the car diagram (front at the top) or pick it from the list; choose type and severity; optional note and photo.
-4. **Report**: preview, *Compartir* (the customer opens the link without a password), *Hoja de taller* for the mechanic, then *Terminar recepción*.
-5. **Dashboard** (PC): today's intakes, tyres to replace or plan, where damages appear on the car, links to every report. Refreshes every 10 s.
+1. **Inicio**: escribe la matrícula y toca *Empezar recepción*. Todo se guarda en el servidor, así que si se cierra la página se retoma desde *Seguir con una recepción abierta*.
+2. **Neumáticos** (toca cada uno de los 4 neumáticos del coche):
+   - *Flanco*: foto de la medida y el DOT. Si no se puede leer, se escriben en el formulario.
+   - *Dibujo*, de dos maneras (se cambia arriba y se recuerda):
+     - *Moneda 1 €* (por defecto, sin imprimir nada): una moneda de 1 € metida de canto en la ranura, una foto de frente por zona (interior, centro, exterior).
+     - *Tarjeta*: 1–3 fotos de la tarjeta RODI impresa apoyada de canto contra la banda de rodadura (≈40 cm, zoom 2×, con los 4 cuadrados negros visibles).
+     Una foto mala muestra el motivo y *Repetir foto*; *Introducir a mano* acepta lecturas del profundímetro.
+   - Resultado: profundidad en 3 zonas y el semáforo (Ilegal < 1,6 mm, Sustituir < 3, Planificar < 4 o una zona sin medir, Correcto ≥ 4).
+3. **Daños** (nivel 5):
+   - *Grabar vuelta 360°* (o *Subir vídeo*): una vuelta lenta alrededor del coche. El servidor guarda el fotograma más nítido de cada medio segundo, hasta 90 (OpenCV, en local), y los muestra en una tira.
+   - Toca un fotograma, toca el daño en él y elige la zona: el daño se guarda con ese fotograma, un recorte ampliado y el instante del vídeo («Dónde se ve» en la hoja de taller).
+   - Con un proveedor de IA permitido (`PROVIDER=gemini` + `ALLOW_EXTERNAL_AI=true`), los fotogramas también se le envían y sus hallazgos llegan como *pendiente de verificar* con foto e instante: *Confirmar* o *Borrar*. Está desactivado por defecto; sin él, el vídeo sigue dando fotogramas para marcar a mano.
+   - Sin vídeo: toca la zona en el diagrama del coche (el frontal arriba) o elígela de la lista; escoge tipo y gravedad; nota y foto opcionales.
+4. **Informe**: vista previa, *Compartir* (el cliente abre el enlace sin contraseña), *Hoja de taller* para el mecánico y luego *Terminar recepción*.
+5. **Panel** (PC): recepciones de hoy, neumáticos a sustituir o planificar, dónde aparecen los daños en el coche y enlaces a cada informe. Se actualiza cada 10 s.
 
-## Setup
+## Instalación
 
 ```sh
 uv sync
 (cd frontend && npm ci)
-git config core.hooksPath .githooks   # enables the media guard
-uv run pytest -m "not slow"           # core, scoring CLI and API
+git config core.hooksPath .githooks   # activa el filtro de archivos multimedia
+uv run pytest -m "not slow"           # core, CLI de puntuación y API
 (cd frontend && npm test)             # frontend
 ```
 
-The pre-commit hook rejects staged images, videos, PDFs or archives (`jpg jpeg png heic webp gif bmp tif tiff mp4 mov avi mkv m4v 3gp zip pdf`, any case) outside `assets/` and `frontend/public/`, so RODI data never reaches git.
+El hook de pre-commit rechaza imágenes, vídeos, PDF o archivos comprimidos en el *stage* (`jpg jpeg png heic webp gif bmp tif tiff mp4 mov avi mkv m4v 3gp zip pdf`, en mayúsculas o minúsculas) fuera de `assets/` y `frontend/public/`, para que los datos de RODI nunca lleguen a git.
 
-## Run it
+## Ejecutarlo
 
-**Develop** (two terminals, hot reload):
+**Desarrollo** (dos terminales, recarga en caliente):
 
 ```sh
-uv run uvicorn app.main:create_app --factory --reload --app-dir api   # API on :8000
-cd frontend && npm run dev                                             # app on :5173, proxies /api
+uv run uvicorn app.main:create_app --factory --reload --app-dir api   # API en :8000
+cd frontend && npm run dev                                             # app en :5173, redirige /api
 ```
 
-The phone's live camera (coin guide) needs HTTPS. On the same Wi-Fi, run `cd frontend && npm run cert` once (a self-signed cert for the laptop's LAN IP, kept in `frontend/.cert/`, gitignored), then restart `npm run dev` and open `https://<laptop-ip>:5173` on the phone, accepting the warning once. "Subir foto" works without HTTPS.
+La cámara en directo del móvil (guía de la moneda y del flanco) necesita HTTPS. En la misma Wi-Fi, ejecuta una vez `cd frontend && npm run cert` (un certificado autofirmado para la IP local del portátil, guardado en `frontend/.cert/` e ignorado por git), reinicia `npm run dev` y abre `https://<ip-del-portátil>:5173` en el móvil, aceptando el aviso una vez. «Subir foto» funciona sin HTTPS.
 
-**Run the full stack locally** (Docker), exactly as on the VPS:
+**Todo el stack en local** (Docker), exactamente igual que en el VPS:
 
 ```sh
 cp infra/.env.example infra/.env
-infra/make-password.sh 'una-clave' >> infra/.env    # then delete the empty AUTH_HASH= line
+infra/make-password.sh 'una-clave' >> infra/.env    # después borra la línea vacía AUTH_HASH=
 docker compose -f infra/docker-compose.yml up -d --build
 curl -u rodi:una-clave http://localhost/api/health
-infra/tunnel.sh                                      # HTTPS URL for the phone camera
+infra/tunnel.sh                                      # URL HTTPS para la cámara del móvil
 ```
 
-**Deploy to the VPS**: same compose file. On the VPS create `infra/.env` with `SITE_ADDRESS=your.domain` (DNS pointing at it, ports 80/443 open) and its own password, then from the laptop run `infra/deploy.sh user@vps`. Caddy gets the Let's Encrypt certificate itself.
+**Desplegar en el VPS**: el mismo fichero compose. En el VPS crea `infra/.env` con `SITE_ADDRESS=tu.dominio` (con el DNS apuntando a él y los puertos 80/443 abiertos) y su propia contraseña; luego, desde el portátil, ejecuta `infra/deploy.sh usuario@vps`. Caddy obtiene el certificado de Let's Encrypt por sí solo.
 
-**Data**: SQLite and photos live in the Docker volumes `rodi_db` and `rodi_media` (dev: `data/` and `media/`, git-ignored). Delete everything with `docker compose -f infra/docker-compose.yml down -v`.
+**Datos**: SQLite y las fotos viven en los volúmenes de Docker `rodi_db` y `rodi_media` (en desarrollo: `data/` y `media/`, ignorados por git). Se borra todo con `docker compose -f infra/docker-compose.yml down -v`.
 
-**Tread photos** need a €1 coin, or the printed card `assets/aruco_card/card_a4.pdf` (print at 100 %); both capture protocols are in [scoring/README.md](scoring/README.md).
+**Fotos del dibujo**: hace falta una moneda de 1 € o la tarjeta impresa `assets/aruco_card/card_a4.pdf` (imprimir al 100 %); los dos protocolos de captura están en [scoring/README.md](scoring/README.md).
 
-## Scoring CLI
+## CLI de puntuación
 
-The auto-graded levels 1–3 run through `rodi-score` (`uv run rodi-score l1|l2|l3 --in DIR --out DIR`). Inputs, outputs, Docker use and the L3 capture protocol are in [scoring/README.md](scoring/README.md).
+Los niveles 1–3, que se corrigen automáticamente, pasan por `rodi-score` (`uv run rodi-score l1|l2|l3 --in DIR --out DIR`). Las entradas, las salidas, el uso con Docker y el protocolo de captura del nivel 3 están en [scoring/README.md](scoring/README.md).
 
-## Services and data flow
+## Servicios y flujo de datos
 
-Everything runs locally by default. These are the external services the project can touch:
+Por defecto todo se ejecuta en local. Estos son los servicios externos que el proyecto puede usar:
 
-- **Gemini API** (Google, free tier). Reads sidewalls as a fallback and proposes damages from the 360° video frames. **Off by default** (`ALLOW_EXTERNAL_AI=false`; the CLI enables it only with `--allow-external-ai`) and called only from the backend. The free tier may let Google use the data for training, so RODI data is never sent to it unless that is explicitly allowed.
-- **PaddleOCR model host** `paddleocr.bj.bcebos.com`. Only with `--ocr-engine paddle`, on first use, to download the models. It needs network access and a writable `HOME`.
-- **RapidOCR models**. Bundled inside the wheel, so the default OCR engine works offline.
-- **Let's Encrypt** (via Caddy). Only on the VPS when `SITE_ADDRESS` is a domain, to issue the HTTPS certificate.
-- **Cloudflare quick tunnel** (`cloudflared`, `*.trycloudflare.com`). Only when you run `infra/tunnel.sh` to reach the laptop from a phone over HTTPS; traffic passes through Cloudflare.
-- **Auth0** (Okta, free plan). Staff login when the `AUTH0_*` / `VITE_AUTH0_*` settings are set (see below); off otherwise. Auth0 holds the staff accounts (name, email, Google sign-in, MFA). The browser talks to Auth0 for the login and the API downloads Auth0's public signing keys (JWKS). No RODI data, photos or videos go to Auth0.
-- **Build-time registries**: PyPI (Python packages), npm (frontend packages), `ghcr.io/astral-sh/uv` and Docker Hub `python`, `node` and `caddy` (base images). Nothing is fetched at run time.
+- **API de Gemini** (Google, plan gratuito). Lee flancos como alternativa y propone daños a partir de los fotogramas del vídeo 360°. **Desactivada por defecto** (`ALLOW_EXTERNAL_AI=false`; el CLI solo la activa con `--allow-external-ai`) y llamada únicamente desde el backend. El plan gratuito puede permitir que Google use los datos para entrenar, así que los datos de RODI nunca se le envían salvo que se permita explícitamente.
+- **Servidor de modelos de PaddleOCR** `paddleocr.bj.bcebos.com`. Solo con `--ocr-engine paddle`, en el primer uso, para descargar los modelos. Necesita red y un `HOME` con permiso de escritura.
+- **Modelos de RapidOCR**. Vienen dentro del paquete (wheel), así que el motor OCR por defecto funciona sin conexión.
+- **Let's Encrypt** (a través de Caddy). Solo en el VPS cuando `SITE_ADDRESS` es un dominio, para emitir el certificado HTTPS.
+- **Túnel rápido de Cloudflare** (`cloudflared`, `*.trycloudflare.com`). Solo al ejecutar `infra/tunnel.sh` para llegar al portátil desde un móvil por HTTPS; el tráfico pasa por Cloudflare.
+- **Auth0** (Okta, plan gratuito). Inicio de sesión del personal cuando están configurados `AUTH0_*` / `VITE_AUTH0_*` (ver más abajo); desactivado si no. Auth0 guarda las cuentas del personal (nombre, email, inicio de sesión con Google, MFA). El navegador habla con Auth0 para el login y la API descarga las claves públicas de firma de Auth0 (JWKS). Ningún dato, foto ni vídeo de RODI va a Auth0.
+- **Registros usados al compilar**: PyPI (paquetes de Python), npm (paquetes del frontend), `ghcr.io/astral-sh/uv` y las imágenes base de Docker Hub `python`, `node` y `caddy`. No se descarga nada en tiempo de ejecución.
 
-## Configuration
+## Configuración
 
-Copy `infra/.env.example` to `infra/.env` and edit it. `infra/.env` is git-ignored.
+Copia `infra/.env.example` a `infra/.env` y edítalo. `infra/.env` está ignorado por git.
 
-### Staff login with Auth0 (optional)
+### Inicio de sesión del personal con Auth0 (opcional)
 
-Without these settings there is no login (dev, tests), and the deployed stack keeps the Caddy site password. With them, every receptionist signs in with their own account. The API checks each request's Auth0 access token (RS256, `api/app/auth.py`), the dashboard needs the `read:dashboard` permission (Auth0 RBAC), and each intake records who did it ("Recepción: …" on the workshop sheet and the dashboard). The customer's report link and its photos stay public by unguessable id.
+Sin estos ajustes no hay login (desarrollo, tests) y el stack desplegado mantiene la contraseña del sitio en Caddy. Con ellos, cada recepcionista entra con su propia cuenta. La API comprueba el token de acceso de Auth0 de cada petición (RS256, `api/app/auth.py`), el panel necesita el permiso `read:dashboard` (RBAC de Auth0) y cada recepción registra quién la hizo («Recepción: …» en la hoja de taller y en el panel). El enlace del informe del cliente y sus fotos siguen siendo públicos mediante un identificador imposible de adivinar.
 
-One-time setup in the Auth0 dashboard (free plan):
-1. **Applications → Create → Single Page Application.** Allowed Callback URLs, Logout URLs and Web Origins: `http://localhost:5173, https://<laptop-ip>:5173, https://<vps-domain>`. Note the Domain and Client ID.
-2. **APIs → Create**, identifier e.g. `https://api.rodi.vision` (the audience). In its settings, turn on *Enable RBAC* and *Add Permissions in the Access Token*. Add the permission `read:dashboard`.
-3. **User Management → Roles:** create *Jefe de taller* with `read:dashboard` and *Recepción* with none, then assign them to people.
-4. **Login methods (all optional; no code changes):** email + password is on by default (create staff in *User Management → Users*). You can add **Authentication → Passwordless** (email code), **Authentication → Social** (Google, Microsoft…; Auth0's dev keys work for testing, production needs your own OAuth client) and **Security → Multi-factor Auth** (one toggle).
-5. **Actions → Triggers → post-login:** add an Action so the API knows the person's name:
+Configuración única en el panel de Auth0 (plan gratuito):
+1. **Applications → Create → Single Page Application.** Allowed Callback URLs, Logout URLs y Web Origins: `http://localhost:5173, https://<ip-del-portátil>:5173, https://<dominio-del-vps>`. Apunta el Domain y el Client ID.
+2. **APIs → Create**, con un identificador como `https://api.rodi.vision` (la *audience*). En sus ajustes, activa *Enable RBAC* y *Add Permissions in the Access Token*. Añade el permiso `read:dashboard`.
+3. **User Management → Roles:** crea *Jefe de taller* con `read:dashboard` y *Recepción* sin permisos, y asígnalos a las personas.
+4. **Métodos de inicio de sesión (todos opcionales; sin cambios en el código):** email + contraseña viene activado por defecto (crea al personal en *User Management → Users*). Puedes añadir **Authentication → Passwordless** (código por email), **Authentication → Social** (Google, Microsoft…; las claves de desarrollo de Auth0 sirven para probar, en producción hace falta un cliente OAuth propio) y **Security → Multi-factor Auth** (un interruptor).
+5. **Actions → Triggers → post-login:** añade una Action para que la API sepa el nombre de la persona:
    ```js
    exports.onExecutePostLogin = async (event, api) => {
      api.accessToken.setCustomClaim("https://rodi.vision/name", event.user.name || event.user.email);
    };
    ```
-6. Settings: `AUTH0_DOMAIN=<tenant>.eu.auth0.com`, `AUTH0_AUDIENCE=https://api.rodi.vision`, `EDGE_AUTH=none` (drops the Caddy password, since the API now checks identity) and `VITE_AUTH0_DOMAIN`, `VITE_AUTH0_CLIENT_ID`, `VITE_AUTH0_AUDIENCE` with the same values. Docker reads them all from `infra/.env`. In dev, the `AUTH0_*` values go in `infra/.env` and the `VITE_AUTH0_*` values in `frontend/.env.local`, both git-ignored. None of them is a secret: SPA logins use PKCE, without a client secret.
+6. Ajustes: `AUTH0_DOMAIN=<tenant>.eu.auth0.com`, `AUTH0_AUDIENCE=https://api.rodi.vision`, `EDGE_AUTH=none` (quita la contraseña de Caddy, porque ahora la API comprueba la identidad) y `VITE_AUTH0_DOMAIN`, `VITE_AUTH0_CLIENT_ID`, `VITE_AUTH0_AUDIENCE` con los mismos valores. Docker los lee todos de `infra/.env`. En desarrollo, los valores `AUTH0_*` van en `infra/.env` y los `VITE_AUTH0_*` en `frontend/.env.local`, ambos ignorados por git. Ninguno es secreto: el login de una SPA usa PKCE, sin *client secret*.
