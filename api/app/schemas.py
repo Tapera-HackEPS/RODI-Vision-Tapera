@@ -54,6 +54,8 @@ class InspectionOut(BaseModel):
     created_at: datetime
     status: str
     created_by_name: str | None = None
+    video_ai: str | None = None
+    video_ai_note: str | None = None
     make_model: str | None
     colour: str | None
     km: int | None

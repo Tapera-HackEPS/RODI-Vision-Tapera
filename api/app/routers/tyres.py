@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import logging
 import os
+import time
 from datetime import date
 from typing import Literal
 
@@ -73,7 +75,10 @@ async def upload_sidewall(inspection_id: str, pos: Position, request: Request,
                           files: list[UploadFile] = File(...), s: Session = Depends(get_session)):
     t = get_tyre(s, inspection_id, pos)
     imgs = await save_images(request, s, inspection_id, "sidewall", files)
+    t0 = time.monotonic()
     env = await run_in_threadpool(sidewall_reader, imgs, date.today())
+    logging.getLogger("rodi.tyres").info("sidewall %s %s: %s via %s in %.1f s", inspection_id, pos, env.status,
+                                         env.engine, time.monotonic() - t0)
     env = env.model_copy(update={"element_id": pos})
     t.l2_json = dumps(env)
     if env.status != "failed":

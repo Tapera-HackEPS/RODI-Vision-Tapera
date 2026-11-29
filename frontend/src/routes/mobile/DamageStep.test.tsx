@@ -1,11 +1,12 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
-import type { Damage } from "../../api/types";
+import type { Damage, VideoAI } from "../../api/types";
 import { inspection, mockFetch } from "../../test/fixtures";
-import { DamageStep } from "./DamageStep";
+import { DamageStep, VIDEO_POLL } from "./DamageStep";
 
 afterEach(() => vi.restoreAllMocks());
+beforeEach(() => { VIDEO_POLL.ms = 20; });
 const VOCAB = {
   zones: { front_bumper: "Paragolpes delantero", hood: "Capó" }, groups: {},
   types: { scratch: "Rayada", dent: "Abolladura" }, severities: { minor: "Leve", unknown: "Sin valorar" },
@@ -76,27 +77,36 @@ test("a zone can be picked from a list instead of the diagram", async () => {
 const FRAMES = [{ media_id: "f0", t: 0 }, { media_id: "f1", t: 12.4 }, { media_id: "f2", t: 25 }];
 const video = () => new File(["v"], "walk.mp4", { type: "video/mp4" });
 
-test("uploading the 360 video shows its frames and the AI suggestions count", async () => {
+test("the 360 video gives frames at once; the AI result arrives later on its own", async () => {
   const sent: FormData[] = [];
+  let state: VideoAI | null = null;
+  let gets = 0;
   mockFetch({
     "GET /vocab": () => VOCAB,
     "GET /inspections/i1/frames": () => [],
-    "GET /inspections/i1": () => inspection(),
-    "POST /inspections/i1/video": (init) => { sent.push(init!.body as FormData); return { frames: FRAMES, damages: [dmg({ status: "pending", source: "ai" })], ai: "on", warnings: [] }; },
+    "GET /inspections/i1": () => {
+      if (state === "running" && ++gets > 2) state = "on";  // the background pass finishes
+      return state === "on"
+        ? inspection({ video_ai: "on", damages: [dmg({ status: "pending", source: "ai" })] })
+        : inspection({ video_ai: state });
+    },
+    "POST /inspections/i1/video": (init) => { sent.push(init!.body as FormData); state = "running"; return { frames: FRAMES, damages: [], ai: "running", warnings: [] }; },
   });
   render(<MemoryRouter><DamageStep inspectionId="i1" /></MemoryRouter>);
   await userEvent.upload(await screen.findByTestId("photo-input-video-record"), video());
   expect(sent[0].get("file")).toBeInstanceOf(File);
   expect(await screen.findByRole("button", { name: "Fotograma 0:12" })).toBeVisible();
-  expect(screen.getByText(/1 posible daño/)).toBeVisible();
+  expect(screen.getByText(/La IA está revisando el vídeo/)).toBeVisible();
+  expect(await screen.findByText(/1 posible daño/)).toBeVisible();
+  expect(screen.queryByText(/La IA está revisando el vídeo/)).toBeNull();
 });
 
 test("without AI it asks to tap the frames", async () => {
   mockFetch({
     "GET /vocab": () => VOCAB,
     "GET /inspections/i1/frames": () => [],
-    "GET /inspections/i1": () => inspection(),
-    "POST /inspections/i1/video": () => ({ frames: FRAMES, damages: [], ai: "off", warnings: [] }),
+    "GET /inspections/i1": () => inspection({ video_ai: "off" }),
+    "POST /inspections/i1/video": () => ({ frames: FRAMES, damages: [], ai: "running", warnings: [] }),
   });
   render(<MemoryRouter><DamageStep inspectionId="i1" /></MemoryRouter>);
   await userEvent.upload(await screen.findByTestId("photo-input-video-upload"), video());
@@ -138,8 +148,8 @@ test("an AI failure says so instead of 'no damages'", async () => {
   mockFetch({
     "GET /vocab": () => VOCAB,
     "GET /inspections/i1/frames": () => [],
-    "GET /inspections/i1": () => inspection(),
-    "POST /inspections/i1/video": () => ({ frames: FRAMES, damages: [], ai: "error", warnings: ["frames 0-2: GEMINI_API_KEY not set"] }),
+    "GET /inspections/i1": () => inspection({ video_ai: "error", video_ai_note: "frames 0-2: GEMINI_API_KEY not set" }),
+    "POST /inspections/i1/video": () => ({ frames: FRAMES, damages: [], ai: "running", warnings: [] }),
   });
   render(<MemoryRouter><DamageStep inspectionId="i1" /></MemoryRouter>);
   await userEvent.upload(await screen.findByTestId("photo-input-video-upload"), video());

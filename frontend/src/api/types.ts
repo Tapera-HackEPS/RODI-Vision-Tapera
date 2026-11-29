@@ -38,6 +38,7 @@ export interface Vehicle {
 export interface Inspection extends Vehicle {
   id: string; phase: "checkin" | "checkout"; parent_id: string | null; created_at: string;
   status: "open" | "done"; tyres: Tyre[]; damages: Damage[];
+  video_ai?: VideoAI | null; video_ai_note?: string | null;  // AI pass over the 360° video (background)
 }
 export interface TreadOut { status: "ok" | "retake"; l3: Envelope<L3Result>; reasons_es: string[]; tyre: Tyre }
 export interface Vocab {
@@ -53,7 +54,8 @@ export interface DamageIn {
   frame_id?: string; point?: [number, number];
 }
 export interface Frame { media_id: string; t: number }
-export interface VideoOut { frames: Frame[]; damages: Damage[]; ai: "on" | "off" | "error"; warnings: string[] }
+export type VideoAI = "running" | "on" | "off" | "error";
+export interface VideoOut { frames: Frame[]; damages: Damage[]; ai: VideoAI; warnings: string[] }
 export interface Dashboard {
   date: string;
   kpis: { inspections: number; tyres_replace_or_illegal: number; tyres_plan: number; damages: number; pending_damages: number };

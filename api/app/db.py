@@ -14,6 +14,9 @@ def make_engine(settings: ApiSettings) -> Engine:
     engine = create_engine(f"sqlite:///{settings.db_path}", connect_args={"check_same_thread": False})
     SQLModel.metadata.create_all(engine)
     ensure_columns(engine)
+    with engine.begin() as con:  # background AI passes die with the process: don't leave them "running"
+        con.execute(text("UPDATE inspection SET video_ai = 'error', video_ai_note = :note WHERE video_ai = 'running'"),
+                    {"note": "el servidor se reinició mientras la IA trabajaba: vuelve a subir el vídeo"})
     return engine
 
 

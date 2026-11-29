@@ -33,3 +33,15 @@ class DamageDetectionAI(BaseModel):
 class DamageAI(BaseModel):
     detections: list[DamageDetectionAI] = []
     warnings: list[str] = []
+
+
+class DamageDetectionRequest(DamageDetectionAI):
+    """Schema sent to the model: the frame and the box are required (it skips optional fields, and
+    without a box there is no zoom photo). Replies are still validated with the lenient DamageAI."""
+    bbox_normalized: list[float]
+    image_index: int
+
+
+class DamageRequest(BaseModel):
+    detections: list[DamageDetectionRequest] = []
+    warnings: list[str] = []
